@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOMER_CANCEL_FROM, STATUSES, TRANSITIONS, formatTicketCode, isLegal } from "../src/domain/tickets.js";
+import {
+  ACTIVE_STATUSES, CALL_GRACE_SECONDS, CUSTOMER_CANCEL_FROM, RESTORE_WINDOW_HOURS, STATUSES, TRANSITIONS, formatTicketCode, isLegal,
+} from "../src/domain/tickets.js";
 
 describe("TEST-11 (unit) / BR-04: the transition table", () => {
-  const legal = new Set(["WAITING>CALLED", "WAITING>CANCELLED", "CALLED>SERVING", "CALLED>NO_SHOW", "CALLED>CANCELLED", "SERVING>COMPLETED"]);
+  const legal = new Set([
+    "WAITING>CALLED", "WAITING>CANCELLED", "CALLED>SERVING", "CALLED>NO_SHOW", "CALLED>CANCELLED", "SERVING>COMPLETED",
+    // Issue #28 (BR-15, BR-16): a called guest who does not arrive is MISSED; staff can restore, cancel or no-show it.
+    "CALLED>MISSED", "MISSED>WAITING", "MISSED>NO_SHOW", "MISSED>CANCELLED",
+  ]);
 
-  it("allows exactly the six legal pairs and rejects every other pair", () => {
+  it("allows exactly the ten legal pairs and rejects every other pair", () => {
+    expect(STATUSES).toContain("MISSED");
     for (const from of STATUSES) for (const to of STATUSES) {
       expect(isLegal(from, to), `${from} -> ${to}`).toBe(legal.has(`${from}>${to}`));
     }
@@ -19,6 +26,13 @@ describe("TEST-11 (unit) / BR-04: the transition table", () => {
 
   it("lets a customer cancel only from WAITING (BR-06)", () => {
     expect(CUSTOMER_CANCEL_FROM).toEqual(["WAITING"]);
+  });
+
+  it("restores only from MISSED and counts MISSED as an active ticket (BR-01)", () => {
+    expect(TRANSITIONS.restore).toEqual({ from: ["MISSED"], to: "WAITING" });
+    expect(ACTIVE_STATUSES).toEqual(["WAITING", "CALLED", "SERVING", "MISSED"]);
+    expect(CALL_GRACE_SECONDS).toBe(60);
+    expect(RESTORE_WINDOW_HOURS).toBe(8);
   });
 });
 
