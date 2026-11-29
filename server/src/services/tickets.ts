@@ -1,7 +1,9 @@
 import type pg from "pg";
 import type { Pool } from "../db/pool.js";
 import { withTx } from "../db/tx.js";
-import { ACTIVE_STATUSES, formatTicketCode, type TicketStatus } from "../domain/tickets.js";
+import {
+  ACTIVE_STATUSES, CALL_GRACE_SECONDS, RESTORE_WINDOW_HOURS, TRANSITIONS, formatTicketCode, type TicketStatus,
+} from "../domain/tickets.js";
 import { AppError, notFound } from "../errors.js";
 
 type Db = Pool | pg.PoolClient;
@@ -12,12 +14,56 @@ export const categoryClosed = () => new AppError(409, "CATEGORY_CLOSED", "This c
 export const queueEmpty = () => new AppError(409, "QUEUE_EMPTY", "No guests are waiting at this counter.");
 export const invalidTransition = (from: string, to: string) =>
   new AppError(409, "INVALID_STATE_TRANSITION", `A ${from} ticket cannot become ${to}.`, { from, to });
+export const restoreWindowClosed = () =>
+  new AppError(409, "RESTORE_WINDOW_CLOSED", `This ticket was missed more than ${RESTORE_WINDOW_HOURS} hours ago and can no longer be restored.`);
+
+const GRACE = `make_interval(secs => ${CALL_GRACE_SECONDS})`;
+const WINDOW = `make_interval(hours => ${RESTORE_WINDOW_HOURS})`;
+const NOTE_MISSED = `Not at the counter within ${CALL_GRACE_SECONDS} seconds of the call.`;
+const NOTE_MISSED_AGAIN = "Missed again after a restore.";
+const NOTE_EXPIRED = `Not restored within ${RESTORE_WINDOW_HOURS} hours.`;
+
+/**
+ * BR-15 / BR-16 (#28), applied lazily: Cloud Run has no background timer, so every queue request first moves
+ * CALLED tickets past the 60 s grace to MISSED (or NO_SHOW if already restored once) and MISSED tickets past the
+ * 8 h window to NO_SHOW. The times are the real deadlines, not the time of the sweep. Each move logs one event,
+ * credited to the staff member who called the ticket. Re-checking the status in the UPDATE makes it idempotent.
+ */
+export async function sweepMissed(db: Db) {
+  await db.query(
+    `WITH moved AS (
+       UPDATE queue_tickets SET
+         status       = CASE WHEN restore_count > 0 THEN 'NO_SHOW' ELSE 'MISSED' END,
+         missed_at    = CASE WHEN restore_count > 0 THEN missed_at ELSE called_at + ${GRACE} END,
+         no_show_at   = CASE WHEN restore_count > 0 THEN called_at + ${GRACE} ELSE no_show_at END,
+         no_show_note = CASE WHEN restore_count > 0 THEN $1 ELSE no_show_note END
+       WHERE status = 'CALLED' AND called_at <= now() - ${GRACE}
+       RETURNING id, COALESCE(assigned_staff_id, customer_id) AS actor_id, status)
+     INSERT INTO ticket_events (ticket_id, actor_id, from_status, to_status, note)
+     SELECT id, actor_id, 'CALLED', status, CASE WHEN status = 'NO_SHOW' THEN $1 ELSE $2 END FROM moved`,
+    [NOTE_MISSED_AGAIN, NOTE_MISSED],
+  );
+  await db.query(
+    `WITH expired AS (
+       UPDATE queue_tickets SET status = 'NO_SHOW', no_show_at = missed_at + ${WINDOW}, no_show_note = $1
+       WHERE status = 'MISSED' AND missed_at <= now() - ${WINDOW}
+       RETURNING id, COALESCE(assigned_staff_id, customer_id) AS actor_id)
+     INSERT INTO ticket_events (ticket_id, actor_id, from_status, to_status, note)
+     SELECT id, actor_id, 'MISSED', 'NO_SHOW', $1 FROM expired`,
+    [NOTE_EXPIRED],
+  );
+}
+
+/** BR-10 + #28: restored tickets first (earliest restore first), then the rest by sequence number. */
+const CALL_ORDER = "restored_at IS NULL, restored_at, seq_no";
 
 const SELECT_TICKET = `
   SELECT t.*, c.name AS category_name, c.code AS category_code, c.est_mins_per_ticket, u.full_name AS customer_name,
          CASE WHEN t.status = 'WAITING' THEN (
            SELECT count(*)::int FROM queue_tickets w
-           WHERE w.category_id = t.category_id AND w.status = 'WAITING' AND w.seq_no < t.seq_no
+           WHERE w.category_id = t.category_id AND w.status = 'WAITING'
+             AND CASE WHEN t.restored_at IS NULL THEN w.restored_at IS NOT NULL OR w.seq_no < t.seq_no
+                      ELSE w.restored_at IS NOT NULL AND (w.restored_at, w.seq_no) < (t.restored_at, t.seq_no) END
          ) END AS ahead_count
   FROM queue_tickets t
   JOIN service_categories c ON c.id = t.category_id
@@ -30,6 +76,8 @@ export interface TicketRow {
   status: TicketStatus;
   [key: string]: unknown;
 }
+
+const addMs = (d: Date | string, ms: number) => new Date(new Date(d).getTime() + ms).toISOString();
 
 export const toTicket = (r: Record<string, any>) => ({
   id: r.id,
@@ -53,6 +101,12 @@ export const toTicket = (r: Record<string, any>) => ({
   completedAt: r.completed_at,
   cancelledAt: r.cancelled_at,
   noShowAt: r.no_show_at,
+  missedAt: r.missed_at,
+  restoredAt: r.restored_at,
+  restoreCount: r.restore_count,
+  // #28: when a CALLED guest becomes MISSED, and until when a MISSED ticket can be restored.
+  callDeadline: r.status === "CALLED" && r.called_at ? addMs(r.called_at, CALL_GRACE_SECONDS * 1000) : null,
+  restoreDeadline: r.status === "MISSED" && r.missed_at ? addMs(r.missed_at, RESTORE_WINDOW_HOURS * 3600_000) : null,
   aheadCount: r.ahead_count ?? null,
   // C-19: expected wait until this guest's turn starts; null once no longer WAITING.
   estWaitMins: r.ahead_count == null ? null : r.ahead_count * r.est_mins_per_ticket,
@@ -133,12 +187,16 @@ export async function joinQueue(
   });
 }
 
-/** BR-10: the server picks the oldest WAITING ticket; SKIP LOCKED lets parallel calls take different tickets. */
+/**
+ * BR-10: the server picks the next WAITING ticket (restored first, then oldest); SKIP LOCKED lets parallel calls
+ * take different tickets. Overdue calls are swept first, so a guest who did not come never holds up the counter.
+ */
 export async function callNext(pool: Pool, staffId: number, categoryId: number, counterName: string | null): Promise<number> {
   return withTx(pool, async (c) => {
+    await sweepMissed(c);
     const next = await c.query(
       `SELECT id FROM queue_tickets WHERE category_id = $1 AND status = 'WAITING'
-       ORDER BY seq_no LIMIT 1 FOR UPDATE SKIP LOCKED`,
+       ORDER BY ${CALL_ORDER} LIMIT 1 FOR UPDATE SKIP LOCKED`,
       [categoryId],
     );
     if (!next.rowCount) throw queueEmpty();
@@ -184,5 +242,30 @@ export async function transition(
     if (NOTE[to]) sets.push(`${NOTE[to]} = $${params.push(note)}`);
     await c.query(`UPDATE queue_tickets SET ${sets.join(", ")} WHERE id = $1`, params);
     await logEvent(c, ticketId, actorId, from, to, note);
+  });
+}
+
+/**
+ * BR-16 (#28): staff put a MISSED guest who is back at the counter first in line, once, within 8 hours.
+ * Callers sweep first, so a ticket past its window is already NO_SHOW and gets RESTORE_WINDOW_CLOSED.
+ */
+export async function restoreTicket(pool: Pool, actorId: number, ticketId: number): Promise<void> {
+  await withTx(pool, async (c) => {
+    const cur = await c.query(
+      `SELECT status, missed_at, restore_count, missed_at <= now() - ${WINDOW} AS expired
+       FROM queue_tickets WHERE id = $1 FOR UPDATE`,
+      [ticketId],
+    );
+    if (!cur.rowCount) throw notFound();
+    const { status, missed_at, restore_count, expired } = cur.rows[0];
+    if (missed_at && restore_count === 0 && (expired || status === "NO_SHOW")) throw restoreWindowClosed();
+    const { from, to } = TRANSITIONS.restore;
+    if (!from.includes(status)) throw invalidTransition(status, to);
+    await c.query(
+      `UPDATE queue_tickets SET status = 'WAITING', restored_at = CURRENT_TIMESTAMP, restore_count = restore_count + 1
+       WHERE id = $1`,
+      [ticketId],
+    );
+    await logEvent(c, ticketId, actorId, status, to, null);
   });
 }

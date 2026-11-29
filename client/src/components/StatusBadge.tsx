@@ -7,6 +7,7 @@ const STYLE: Record<TicketStatus, string> = {
   COMPLETED: "bg-pine/15 text-pine",
   NO_SHOW: "bg-walnut/10 text-walnut/70",
   CANCELLED: "bg-walnut/10 text-walnut/70",
+  MISSED: "bg-terracotta/15 text-terracotta-dark",
 };
 
 export function StatusBadge({ status }: { status: TicketStatus }) {
