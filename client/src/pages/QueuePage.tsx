@@ -7,6 +7,7 @@ import { FeedbackForm, RatingDisplay } from "../components/Feedback";
 import { CategoryCard } from "../components/CategoryCard";
 import { Countdown, timeOfDay } from "../components/Countdown";
 import { NoteDialog } from "../components/NoteDialog";
+import { OrderItems, itemCountLabel } from "../components/OrderItems";
 import { Empty, ErrorBanner, Loading } from "../components/States";
 import { StatusBadge } from "../components/StatusBadge";
 import { usePolling } from "../usePolling";
@@ -76,14 +77,17 @@ function JoinForm({ category, onJoined, onError }: { category: Category; onJoine
   );
 }
 
-function TicketCard({ ticket, onCancel, onRated }: { ticket: Ticket; onCancel?: () => void; onRated?: () => void }) {
+function TicketCard({ ticket, onCancel, onRated, onChanged }: { ticket: Ticket; onCancel?: () => void; onRated?: () => void; onChanged?: () => void }) {
   return (
     <article className="flex flex-col gap-1 rounded-xl border border-limewash bg-white/80 p-4 shadow-sm" aria-label={`Ticket ${ticket.ticketCode}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-2xl font-bold text-walnut">{ticket.ticketCode}</span>
         <StatusBadge status={ticket.status} />
       </div>
-      <p className="text-sm text-ink/75">{ticket.categoryName}</p>
+      <p className="text-sm text-ink/75">
+        {ticket.categoryName}
+        {(ticket.itemCount ?? 0) > 0 && <span className="ml-2 rounded-full bg-pine/15 px-2 py-0.5 text-xs font-semibold text-pine">{itemCountLabel(ticket.itemCount!)}</span>}
+      </p>
       {ticket.status === "WAITING" && (
         <p className="text-sm font-medium text-walnut">
           {ticket.aheadCount === 0 ? "0 ahead - you're next" : `${ticket.aheadCount} ahead · about ${ticket.estWaitMins} min`}
@@ -113,6 +117,7 @@ function TicketCard({ ticket, onCancel, onRated }: { ticket: Ticket; onCancel?: 
       )}
       {ticket.status === "COMPLETED" && ticket.feedback && <RatingDisplay feedback={ticket.feedback} />}
       {ticket.status === "COMPLETED" && !ticket.feedback && onRated && <FeedbackForm ticketId={ticket.id} onRated={onRated} />}
+      <OrderItems ticket={ticket} viewer="customer" onChanged={onChanged} />
       <AuditHistory ticketId={ticket.id} ticketCode={ticket.ticketCode} />
     </article>
   );
@@ -159,7 +164,7 @@ export function QueuePage() {
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
                 {active.map((t) => (
-                  <TicketCard key={t.id} ticket={t} onCancel={t.status === "WAITING" ? () => setCancelling(t) : undefined} />
+                  <TicketCard key={t.id} ticket={t} onCancel={t.status === "WAITING" ? () => setCancelling(t) : undefined} onChanged={() => void load()} />
                 ))}
               </div>
             )}

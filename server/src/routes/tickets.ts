@@ -5,6 +5,7 @@ import { CUSTOMER_CANCEL_FROM, STATUSES, TRANSITIONS, ACTIVE_STATUSES, type Tick
 import { PG_INT_MAX, asyncHandler, forbidden, notFound, parseId, validationError, zodFields } from "../errors.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { assignedCategoryIds, canOperate } from "../services/access.js";
+import { addItem, listItems, removeItem } from "../services/items.js";
 import {
   DEFAULT_RECALL_NOTE, findFeedback, findTicket, joinQueue, listEvents, listTickets, recallTicket, restoreTicket, submitFeedback, sweepMissed, toTicket, transition,
 } from "../services/tickets.js";
@@ -32,6 +33,12 @@ const noShowBody = text("noShowNote", 3, 200);
 const feedbackBody = z.object({
   rating: z.number({ error: "rating must be a whole number from 1 to 5." }).int("rating must be a whole number from 1 to 5.").min(1, "rating must be from 1 to 5.").max(5, "rating must be from 1 to 5."),
   comment: z.string({ error: "comment must be text." }).trim().max(500, "comment must be at most 500 characters.").optional(),
+});
+// BR-13 (F-05): quantity 1-20 whole; the brew note is optional, at most 160 characters after trimming.
+const itemBody = z.object({
+  menuItemId: z.number({ error: "menuItemId must be a positive integer." }).int().positive().max(PG_INT_MAX, "menuItemId is not a valid id."),
+  quantity: z.number({ error: "quantity must be a whole number from 1 to 20." }).int("quantity must be a whole number from 1 to 20.").min(1, "quantity must be from 1 to 20.").max(20, "quantity must be from 1 to 20."),
+  brewNote: z.string({ error: "brewNote must be text." }).trim().max(160, "brewNote must be at most 160 characters.").optional(),
 });
 const recallBody = z.object({
   note: z.string({ error: "note must be text." }).trim().max(200, "note must be at most 200 characters.").optional(),
@@ -189,6 +196,39 @@ export function ticketsRouter(pool: Pool) {
       const { note } = parse(recallBody, req.body ?? {});
       const event = await recallTicket(pool, req.user!.id, ticket.id, note?.trim() || DEFAULT_RECALL_NOTE);
       res.json({ ticket: toTicket((await findTicket(pool, ticket.id))!), event });
+    }),
+  );
+
+  // FR-09 (F-05): the items of a ticket, for the owner, the counter's staff and admins.
+  router.get(
+    "/:id/items",
+    asyncHandler(async (req, res) => {
+      const ticket = await loadForUser(req);
+      res.json(await listItems(pool, ticket.id));
+    }),
+  );
+
+  // BR-13 (F-05): attach an item of the ticket's own counter while the status allows it.
+  router.post(
+    "/:id/items",
+    asyncHandler(async (req, res) => {
+      const ticket = await loadForUser(req);
+      const body = parse(itemBody, req.body);
+      const item = await addItem(pool, req.user!, ticket.id, {
+        menuItemId: body.menuItemId, quantity: body.quantity, brewNote: body.brewNote || null,
+      });
+      res.status(201).json({ item });
+    }),
+  );
+
+  router.delete(
+    "/:id/items/:itemId",
+    asyncHandler(async (req, res) => {
+      const ticket = await loadForUser(req);
+      const itemId = parseId(String(req.params.itemId));
+      if (!itemId) throw validationError({ itemId: "itemId is not a valid id." });
+      await removeItem(pool, req.user!.role, ticket.id, itemId);
+      res.json({ deletedItemId: itemId });
     }),
   );
 
