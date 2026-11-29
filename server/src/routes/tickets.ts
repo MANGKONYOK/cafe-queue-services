@@ -5,7 +5,9 @@ import { CUSTOMER_CANCEL_FROM, STATUSES, TRANSITIONS, ACTIVE_STATUSES, type Tick
 import { PG_INT_MAX, asyncHandler, forbidden, notFound, parseId, validationError, zodFields } from "../errors.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { assignedCategoryIds, canOperate } from "../services/access.js";
-import { findTicket, joinQueue, listEvents, listTickets, toTicket, transition } from "../services/tickets.js";
+import {
+  findTicket, joinQueue, listEvents, listTickets, restoreTicket, sweepMissed, toTicket, transition,
+} from "../services/tickets.js";
 
 const joinBody = z.object({
   categoryId: z.number({ error: "categoryId must be a positive integer." }).int().positive().max(PG_INT_MAX, "categoryId is not a valid id."),
@@ -46,6 +48,13 @@ const ticketId = (req: Request) => parseId(String(req.params.id));
 export function ticketsRouter(pool: Pool) {
   const router = Router();
   router.use(requireAuth(pool));
+  // BR-15 / BR-16 (#28): apply overdue calls and closed restore windows before any ticket is read or changed.
+  router.use(
+    asyncHandler(async (_req, _res, next) => {
+      await sweepMissed(pool);
+      next();
+    }),
+  );
 
   /** Loads the ticket and enforces BR-06 / BR-09. Customers get 403 for foreign and missing tickets alike. */
   const loadForUser = async (req: Request) => {
@@ -141,6 +150,17 @@ export function ticketsRouter(pool: Pool) {
   staffAction("/:id/serve", "serve");
   staffAction("/:id/complete", "complete", completeBody, "completionSummary");
   staffAction("/:id/no-show", "noShow", noShowBody, "noShowNote");
+
+  // BR-16 (#28): assigned staff or an admin restore a MISSED guest who is back at the counter.
+  router.post(
+    "/:id/restore",
+    requireRole("STAFF", "ADMIN"),
+    asyncHandler(async (req, res) => {
+      const ticket = await loadForUser(req);
+      await restoreTicket(pool, req.user!.id, ticket.id);
+      await reply(res, ticket.id);
+    }),
+  );
 
   return router;
 }

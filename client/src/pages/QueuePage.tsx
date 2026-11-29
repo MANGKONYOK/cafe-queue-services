@@ -3,6 +3,7 @@ import { ACTIVE, api, ApiError, type Category, type Ticket } from "../api";
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
 import { CategoryCard } from "../components/CategoryCard";
+import { Countdown, timeOfDay } from "../components/Countdown";
 import { NoteDialog } from "../components/NoteDialog";
 import { Empty, ErrorBanner, Loading } from "../components/States";
 import { StatusBadge } from "../components/StatusBadge";
@@ -87,7 +88,17 @@ function TicketCard({ ticket, onCancel }: { ticket: Ticket; onCancel?: () => voi
         </p>
       )}
       {ticket.status === "CALLED" && (
-        <p className="text-sm font-semibold text-terracotta-dark">Please go to {ticket.counterName ?? "the counter"} now.</p>
+        <p className="text-sm font-semibold text-terracotta-dark">
+          Please go to {ticket.counterName ?? "the counter"} now.{" "}
+          {ticket.callDeadline && <Countdown deadline={ticket.callDeadline} className="font-mono" />}
+        </p>
+      )}
+      {ticket.status === "MISSED" && (
+        <p role="status" className="text-sm font-medium text-terracotta-dark">
+          {ticket.restoreDeadline
+            ? `You missed your call. Show ${ticket.ticketCode} to the barista before ${timeOfDay(ticket.restoreDeadline)} to get back in line.`
+            : `You missed your call. Show ${ticket.ticketCode} to the barista to get back in line.`}
+        </p>
       )}
       {ticket.status === "SERVING" && <p className="text-sm text-pine">Your order is being prepared.</p>}
       {onCancel && (

@@ -45,8 +45,9 @@ export interface User {
   assignedCategoryIds?: number[];
 }
 
-export type TicketStatus = "WAITING" | "CALLED" | "SERVING" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
-export const ACTIVE: TicketStatus[] = ["WAITING", "CALLED", "SERVING"];
+export type TicketStatus = "WAITING" | "CALLED" | "SERVING" | "COMPLETED" | "NO_SHOW" | "CANCELLED" | "MISSED";
+/** BR-01: MISSED still holds the guest's place until it is restored, cancelled or expires (#28). */
+export const ACTIVE: TicketStatus[] = ["WAITING", "CALLED", "SERVING", "MISSED"];
 
 export interface Ticket {
   id: number;
@@ -67,6 +68,12 @@ export interface Ticket {
   aheadCount: number | null;
   /** aheadCount x the counter's minutes per guest; null once no longer WAITING. */
   estWaitMins: number | null;
+  /** #28: while CALLED, when the ticket becomes MISSED (called + 60 s). */
+  callDeadline?: string | null;
+  missedAt?: string | null;
+  /** #28: while MISSED, until when staff can restore it (missed + 8 h). */
+  restoreDeadline?: string | null;
+  restoreCount?: number;
 }
 
 export interface Category {

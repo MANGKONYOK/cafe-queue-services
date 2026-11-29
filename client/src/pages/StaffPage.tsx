@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ACTIVE, api, ApiError, type Category, type Ticket, type TicketStatus } from "../api";
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
+import { Countdown, timeOfDay } from "../components/Countdown";
 import { NoteDialog } from "../components/NoteDialog";
 import { Empty, ErrorBanner, Loading } from "../components/States";
 import { StatusBadge } from "../components/StatusBadge";
 import { usePolling } from "../usePolling";
 
 type Filter = "ACTIVE" | TicketStatus;
-const FILTERS: Filter[] = ["ACTIVE", "WAITING", "CALLED", "SERVING", "COMPLETED", "NO_SHOW", "CANCELLED"];
+const FILTERS: Filter[] = ["ACTIVE", "WAITING", "CALLED", "MISSED", "SERVING", "COMPLETED", "NO_SHOW", "CANCELLED"];
 
 type Dialog = { ticket: Ticket; kind: "complete" | "no-show" | "cancel" };
 const DIALOG = {
@@ -17,7 +18,7 @@ const DIALOG = {
   cancel: { title: "Cancel ticket", label: "Reason", min: 3, max: 200, confirm: "Cancel ticket", field: "cancelReason" },
 } as const;
 
-/** Staff and admin console (F-03): one tab per assigned counter, call next, serve, complete, no-show, cancel. */
+/** Staff and admin console (F-03): one tab per assigned counter, call next, serve, complete, no-show, cancel, restore (#28). */
 export function StaffPage() {
   const { user, sessionEnded, refresh } = useAuth();
   const [categories, setCategories] = useState<Category[] | null>(null);
@@ -158,6 +159,12 @@ export function StaffPage() {
                     {t.customerName} · party of {t.partySize}
                   </span>
                   {t.specialRequests && <span className="w-full text-xs text-ink/70 sm:w-auto">“{t.specialRequests}”</span>}
+                  {t.status === "CALLED" && t.callDeadline && (
+                    <Countdown deadline={t.callDeadline} className="font-mono text-sm text-terracotta-dark" />
+                  )}
+                  {t.status === "MISSED" && t.restoreDeadline && (
+                    <span className="text-xs text-terracotta-dark">restore until {timeOfDay(t.restoreDeadline)}</span>
+                  )}
                   <span className="ml-auto flex flex-wrap gap-2">
                     {t.status === "CALLED" && (
                       <>
@@ -174,7 +181,12 @@ export function StaffPage() {
                         Complete
                       </button>
                     )}
-                    {(t.status === "WAITING" || t.status === "CALLED") && (
+                    {t.status === "MISSED" && (
+                      <button disabled={busy} onClick={() => act(`/tickets/${t.id}/restore`)} className="rounded-md bg-pine px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
+                        Restore
+                      </button>
+                    )}
+                    {(t.status === "WAITING" || t.status === "CALLED" || t.status === "MISSED") && (
                       <button disabled={busy} onClick={() => setDialog({ ticket: t, kind: "cancel" })} className="rounded-md border border-walnut/30 px-3 py-1.5 text-sm">
                         Cancel
                       </button>
