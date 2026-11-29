@@ -2,7 +2,7 @@
 **Feature Name:** Highland Beverage & Pastry Itemization on Tickets  
 **Feature ID:** `F-05`  
 **Owning Requirements:** `FR-09`, `BR-04`, `BR-06`, `BR-09`, `BR-13`  
-**Dependencies:** `F-01` (auth, roles, categories), `F-02` (customer walk-in tickets), `F-03` (staff counter console & lifecycle). New migration `004_ticket_items.sql`.  
+**Dependencies:** `F-01` (auth, roles, categories), `F-02` (customer walk-in tickets), `F-03` (staff counter console & lifecycle). New migration `005_ticket_items.sql`.  
 **Contract Version:** 1.0 (see section 9)
 
 ---
@@ -92,7 +92,7 @@ All endpoints require an authenticated session (`401 UNAUTHENTICATED` otherwise)
 - **Ticket Response Addition (`GET /api/tickets/my`, `GET /api/tickets`, `GET /api/tickets/:id`):**
   - Additive field `itemCount` (`INTEGER >= 0`, sum of `ticket_items.quantity` or `0` when none) included on every `ticket` object returned by `toTicket()`.
 
-### 2.2 Data Contract (`server/db/migrations/004_ticket_items.sql`)
+### 2.2 Data Contract (`server/db/migrations/005_ticket_items.sql`)
 - **`menu_items` Table:**
   - `id SERIAL PRIMARY KEY`
   - `category_id INTEGER NOT NULL REFERENCES service_categories(id)`
@@ -207,4 +207,4 @@ Unauthenticated requests receive `401`.
 ## 9. Version History
 | Version | Date | Commit | Author | Change |
 | :--- | :--- | :--- | :--- | :--- |
-| 1.0 | 2026-11-23 | issue #23 (F-05 contract, before code) | @MANGKONYOK | Initial Sprint 2 contract for beverage/pastry itemization (`FR-09`, `BR-13`, `004_ticket_items.sql`, `AC-21`–`AC-24`, `TEST-26`–`TEST-29`). |
+| 1.0 | 2026-11-23 | issue #23 (F-05 contract, before code) | @MANGKONYOK | Initial Sprint 2 contract for beverage/pastry itemization (`FR-09`, `BR-13`, `005_ticket_items.sql`, `AC-21`–`AC-24`, `TEST-26`–`TEST-29`). |

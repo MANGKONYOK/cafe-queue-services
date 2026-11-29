@@ -213,9 +213,9 @@ Schema changes are numbered SQL files in `server/db/migrations/`, applied in ord
 | `002_queue_tickets` | `queue_tickets` (with `seq_no`, checks and `one_active_ticket` index), `ticket_events` | `F-02` |
 | `003_staff_counters` | `staff_counters` | `F-03` |
 | `004_missed_tickets` | `MISSED` status, `missed_at`, `restored_at`, `restore_count`, `one_active_ticket` index including `MISSED` | `F-03` v1.4 (`C-24`, issue #28) |
-| `004_ticket_items` | `menu_items`, `ticket_items` (`BR-13`) | `F-05` (Sprint 2) |
-| `005_ticket_recall` | `queue_tickets.recall_count`, `queue_tickets.last_recalled_at` (`BR-14`) | `F-06` (Sprint 2) |
-| `006_ticket_feedback` | `ticket_feedback` with `UNIQUE (ticket_id)` (`BR-08`) | `F-07` (Sprint 3) |
+| `005_ticket_items` | `menu_items`, `ticket_items` (`BR-13`) | `F-05` (Sprint 2) |
+| `006_ticket_recall` | `queue_tickets.recall_count`, `queue_tickets.last_recalled_at` (`BR-14`) | `F-06` (Sprint 2) |
+| `007_ticket_feedback` | `ticket_feedback` with `UNIQUE (ticket_id)` (`BR-08`) | `F-07` (Sprint 3) |
 
 *(Feature `F-08` Operational Analytics requires no new migration; it aggregates existing `service_categories`, `queue_tickets`, and `ticket_feedback` tables.)*
 
