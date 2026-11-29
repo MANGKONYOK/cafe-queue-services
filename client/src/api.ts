@@ -77,6 +77,14 @@ export interface Ticket {
   /** F-06 (BR-14): recall attempts while CALLED. */
   recallCount?: number;
   lastRecalledAt?: string | null;
+  /** F-07 (BR-08): the owner's rating, or null. */
+  feedback?: TicketFeedback | null;
+}
+
+export interface TicketFeedback {
+  rating: number;
+  comment: string | null;
+  createdAt: string;
 }
 
 /** F-06 (FR-09): one audit trail row. */

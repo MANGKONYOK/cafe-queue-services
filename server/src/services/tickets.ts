@@ -64,10 +64,12 @@ const SELECT_TICKET = `
            WHERE w.category_id = t.category_id AND w.status = 'WAITING'
              AND CASE WHEN t.restored_at IS NULL THEN w.restored_at IS NOT NULL OR w.seq_no < t.seq_no
                       ELSE w.restored_at IS NOT NULL AND (w.restored_at, w.seq_no) < (t.restored_at, t.seq_no) END
-         ) END AS ahead_count
+         ) END AS ahead_count,
+         f.rating AS feedback_rating, f.comment AS feedback_comment, f.created_at AS feedback_created_at
   FROM queue_tickets t
   JOIN service_categories c ON c.id = t.category_id
-  JOIN users u ON u.id = t.customer_id`;
+  JOIN users u ON u.id = t.customer_id
+  LEFT JOIN ticket_feedback f ON f.ticket_id = t.id`;
 
 export interface TicketRow {
   id: number;
@@ -106,6 +108,8 @@ export const toTicket = (r: Record<string, any>) => ({
   restoreCount: r.restore_count,
   // F-06 (BR-14): recall attempts while CALLED.
   recallCount: r.recall_count ?? 0,
+  // F-07 (BR-08): the owner's rating, or null.
+  feedback: r.feedback_rating == null ? null : { rating: r.feedback_rating, comment: r.feedback_comment ?? null, createdAt: r.feedback_created_at },
   lastRecalledAt: r.last_recalled_at ?? null,
   // #28: when a CALLED guest becomes MISSED, and until when a MISSED ticket can be restored.
   callDeadline: r.status === "CALLED" && r.called_at ? addMs(r.called_at, CALL_GRACE_SECONDS * 1000) : null,
@@ -150,6 +154,39 @@ const toEvent = (e: Record<string, any>) => ({
   id: e.id, ticketId: e.ticket_id, fromStatus: e.from_status, toStatus: e.to_status, note: e.note,
   actorId: e.actor_id, actorName: e.actor_name, actorRole: e.actor_role, createdAt: e.created_at,
 });
+
+export const duplicateFeedback = () => new AppError(409, "DUPLICATE_FEEDBACK", "This ticket has already been rated.");
+
+const toFeedback = (f: Record<string, any>) => ({
+  id: f.id, ticketId: f.ticket_id, customerId: f.customer_id, rating: f.rating, comment: f.comment, createdAt: f.created_at,
+});
+
+/** F-07: the rating of a ticket, or null. */
+export async function findFeedback(db: Db, ticketId: number) {
+  const { rows } = await db.query("SELECT * FROM ticket_feedback WHERE ticket_id = $1", [ticketId]);
+  return rows[0] ? toFeedback(rows[0]) : null;
+}
+
+/**
+ * BR-08 (F-07): one rating per COMPLETED ticket. The row lock makes the status check and the insert one step;
+ * UNIQUE (ticket_id) is the backstop, so two parallel submissions end as one 201 and one 409 DUPLICATE_FEEDBACK.
+ */
+export async function submitFeedback(pool: Pool, customerId: number, ticketId: number, rating: number, comment: string | null) {
+  return withTx(pool, async (c) => {
+    const cur = await c.query("SELECT status FROM queue_tickets WHERE id = $1 FOR UPDATE", [ticketId]);
+    if (!cur.rowCount) throw notFound();
+    if (cur.rows[0].status !== "COMPLETED") {
+      throw new AppError(409, "INVALID_STATE_TRANSITION", "Only a completed ticket can be rated.", { from: cur.rows[0].status });
+    }
+    const ins = await c.query(
+      `INSERT INTO ticket_feedback (ticket_id, customer_id, rating, comment) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (ticket_id) DO NOTHING RETURNING *`,
+      [ticketId, customerId, rating, comment],
+    );
+    if (!ins.rowCount) throw duplicateFeedback();
+    return toFeedback(ins.rows[0]);
+  });
+}
 
 export const DEFAULT_RECALL_NOTE = "Customer re-called at counter";
 

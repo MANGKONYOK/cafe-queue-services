@@ -3,6 +3,7 @@ import { ACTIVE, api, ApiError, type Category, type Ticket } from "../api";
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
 import { AuditHistory } from "../components/AuditHistory";
+import { FeedbackForm, RatingDisplay } from "../components/Feedback";
 import { CategoryCard } from "../components/CategoryCard";
 import { Countdown, timeOfDay } from "../components/Countdown";
 import { NoteDialog } from "../components/NoteDialog";
@@ -75,7 +76,7 @@ function JoinForm({ category, onJoined, onError }: { category: Category; onJoine
   );
 }
 
-function TicketCard({ ticket, onCancel }: { ticket: Ticket; onCancel?: () => void }) {
+function TicketCard({ ticket, onCancel, onRated }: { ticket: Ticket; onCancel?: () => void; onRated?: () => void }) {
   return (
     <article className="flex flex-col gap-1 rounded-xl border border-limewash bg-white/80 p-4 shadow-sm" aria-label={`Ticket ${ticket.ticketCode}`}>
       <div className="flex items-center justify-between gap-2">
@@ -110,6 +111,8 @@ function TicketCard({ ticket, onCancel }: { ticket: Ticket; onCancel?: () => voi
           Cancel ticket
         </button>
       )}
+      {ticket.status === "COMPLETED" && ticket.feedback && <RatingDisplay feedback={ticket.feedback} />}
+      {ticket.status === "COMPLETED" && !ticket.feedback && onRated && <FeedbackForm ticketId={ticket.id} onRated={onRated} />}
       <AuditHistory ticketId={ticket.id} ticketCode={ticket.ticketCode} />
     </article>
   );
@@ -198,7 +201,7 @@ export function QueuePage() {
               <h2 className="mb-3 text-lg font-semibold text-walnut">Earlier tickets</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 {finished.map((t) => (
-                  <TicketCard key={t.id} ticket={t} />
+                  <TicketCard key={t.id} ticket={t} onRated={() => void load()} />
                 ))}
               </div>
             </section>

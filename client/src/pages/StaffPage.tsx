@@ -3,6 +3,7 @@ import { ACTIVE, api, ApiError, type Category, type Ticket, type TicketStatus } 
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
 import { AuditHistory } from "../components/AuditHistory";
+import { RatingDisplay } from "../components/Feedback";
 import { Countdown, timeOfDay } from "../components/Countdown";
 import { NoteDialog } from "../components/NoteDialog";
 import { Empty, ErrorBanner, Loading } from "../components/States";
@@ -163,6 +164,7 @@ export function StaffPage() {
                   {t.status === "CALLED" && t.callDeadline && (
                     <Countdown deadline={t.callDeadline} className="font-mono text-sm text-terracotta-dark" />
                   )}
+                  {t.feedback && <RatingDisplay feedback={t.feedback} />}
                   {(t.recallCount ?? 0) > 0 && (
                     <span className="rounded-full bg-pine/15 px-2 py-0.5 text-xs font-semibold text-pine" title={t.lastRecalledAt ? `Last recalled ${timeOfDay(t.lastRecalledAt)}` : undefined}>
                       Recalled {t.recallCount}x
