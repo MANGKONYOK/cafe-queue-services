@@ -74,6 +74,56 @@ export interface Ticket {
   /** #28: while MISSED, until when staff can restore it (missed + 8 h). */
   restoreDeadline?: string | null;
   restoreCount?: number;
+  /** F-06 (BR-14): recall attempts while CALLED. */
+  recallCount?: number;
+  lastRecalledAt?: string | null;
+  /** F-05 (BR-13): sum of the quantities of the attached items. */
+  itemCount?: number;
+  /** F-07 (BR-08): the owner's rating, or null. */
+  feedback?: TicketFeedback | null;
+}
+
+export interface MenuItem {
+  id: number;
+  categoryId: number;
+  code: string;
+  name: string;
+  description: string | null;
+  priceThb: number;
+  isAvailable: boolean;
+}
+
+export interface TicketItem {
+  id: number;
+  ticketId: number;
+  menuItemId: number;
+  menuCode: string;
+  menuName: string;
+  priceThb: number;
+  quantity: number;
+  brewNote: string | null;
+  addedByUserId: number;
+  addedByName: string;
+  createdAt: string;
+}
+
+export interface TicketFeedback {
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+/** F-06 (FR-09): one audit trail row. */
+export interface TicketEvent {
+  id: number;
+  ticketId: number;
+  fromStatus: TicketStatus | null;
+  toStatus: TicketStatus;
+  note: string | null;
+  actorId: number;
+  actorName: string;
+  actorRole: string;
+  createdAt: string;
 }
 
 export interface Category {

@@ -64,10 +64,13 @@ const SELECT_TICKET = `
            WHERE w.category_id = t.category_id AND w.status = 'WAITING'
              AND CASE WHEN t.restored_at IS NULL THEN w.restored_at IS NOT NULL OR w.seq_no < t.seq_no
                       ELSE w.restored_at IS NOT NULL AND (w.restored_at, w.seq_no) < (t.restored_at, t.seq_no) END
-         ) END AS ahead_count
+         ) END AS ahead_count,
+         (SELECT COALESCE(sum(i.quantity), 0)::int FROM ticket_items i WHERE i.ticket_id = t.id) AS item_count,
+         f.rating AS feedback_rating, f.comment AS feedback_comment, f.created_at AS feedback_created_at
   FROM queue_tickets t
   JOIN service_categories c ON c.id = t.category_id
-  JOIN users u ON u.id = t.customer_id`;
+  JOIN users u ON u.id = t.customer_id
+  LEFT JOIN ticket_feedback f ON f.ticket_id = t.id`;
 
 export interface TicketRow {
   id: number;
@@ -104,6 +107,13 @@ export const toTicket = (r: Record<string, any>) => ({
   missedAt: r.missed_at,
   restoredAt: r.restored_at,
   restoreCount: r.restore_count,
+  // F-06 (BR-14): recall attempts while CALLED.
+  recallCount: r.recall_count ?? 0,
+  // F-05 (BR-13): sum of the quantities of the attached items.
+  itemCount: r.item_count ?? 0,
+  // F-07 (BR-08): the owner's rating, or null.
+  feedback: r.feedback_rating == null ? null : { rating: r.feedback_rating, comment: r.feedback_comment ?? null, createdAt: r.feedback_created_at },
+  lastRecalledAt: r.last_recalled_at ?? null,
   // #28: when a CALLED guest becomes MISSED, and until when a MISSED ticket can be restored.
   callDeadline: r.status === "CALLED" && r.called_at ? addMs(r.called_at, CALL_GRACE_SECONDS * 1000) : null,
   restoreDeadline: r.status === "MISSED" && r.missed_at ? addMs(r.missed_at, RESTORE_WINDOW_HOURS * 3600_000) : null,
@@ -133,12 +143,82 @@ export async function listTickets(db: Db, where: { customerId?: number; category
 
 export async function listEvents(db: Db, ticketId: number) {
   const { rows } = await db.query(
-    "SELECT id, from_status, to_status, note, actor_id, created_at FROM ticket_events WHERE ticket_id = $1 ORDER BY id",
+    `SELECT e.id, e.ticket_id, e.from_status, e.to_status, e.note, e.actor_id, e.created_at,
+            u.full_name AS actor_name, u.role AS actor_role
+     FROM ticket_events e JOIN users u ON u.id = e.actor_id
+     WHERE e.ticket_id = $1 ORDER BY e.id`,
     [ticketId],
   );
-  return rows.map((e) => ({
-    id: e.id, fromStatus: e.from_status, toStatus: e.to_status, note: e.note, actorId: e.actor_id, createdAt: e.created_at,
-  }));
+  return rows.map(toEvent);
+}
+
+/** FR-09 (F-06): one audit row with the actor's name and role. */
+const toEvent = (e: Record<string, any>) => ({
+  id: e.id, ticketId: e.ticket_id, fromStatus: e.from_status, toStatus: e.to_status, note: e.note,
+  actorId: e.actor_id, actorName: e.actor_name, actorRole: e.actor_role, createdAt: e.created_at,
+});
+
+export const duplicateFeedback = () => new AppError(409, "DUPLICATE_FEEDBACK", "This ticket has already been rated.");
+
+const toFeedback = (f: Record<string, any>) => ({
+  id: f.id, ticketId: f.ticket_id, customerId: f.customer_id, rating: f.rating, comment: f.comment, createdAt: f.created_at,
+});
+
+/** F-07: the rating of a ticket, or null. */
+export async function findFeedback(db: Db, ticketId: number) {
+  const { rows } = await db.query("SELECT * FROM ticket_feedback WHERE ticket_id = $1", [ticketId]);
+  return rows[0] ? toFeedback(rows[0]) : null;
+}
+
+/**
+ * BR-08 (F-07): one rating per COMPLETED ticket. The row lock makes the status check and the insert one step;
+ * UNIQUE (ticket_id) is the backstop, so two parallel submissions end as one 201 and one 409 DUPLICATE_FEEDBACK.
+ */
+export async function submitFeedback(pool: Pool, customerId: number, ticketId: number, rating: number, comment: string | null) {
+  return withTx(pool, async (c) => {
+    const cur = await c.query("SELECT status FROM queue_tickets WHERE id = $1 FOR UPDATE", [ticketId]);
+    if (!cur.rowCount) throw notFound();
+    if (cur.rows[0].status !== "COMPLETED") {
+      throw new AppError(409, "INVALID_STATE_TRANSITION", "Only a completed ticket can be rated.", { from: cur.rows[0].status });
+    }
+    const ins = await c.query(
+      `INSERT INTO ticket_feedback (ticket_id, customer_id, rating, comment) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (ticket_id) DO NOTHING RETURNING *`,
+      [ticketId, customerId, rating, comment],
+    );
+    if (!ins.rowCount) throw duplicateFeedback();
+    return toFeedback(ins.rows[0]);
+  });
+}
+
+export const DEFAULT_RECALL_NOTE = "Customer re-called at counter";
+
+/**
+ * BR-14 (F-06): staff call a CALLED guest again. One transaction counts the recall, stamps the time and appends a
+ * CALLED -> CALLED audit row; the conditional UPDATE makes any other status a 409 with nothing written.
+ * C-25: a recall does not move called_at, so the 60 s window of BR-15 is not extended.
+ */
+export async function recallTicket(pool: Pool, actorId: number, ticketId: number, note: string) {
+  return withTx(pool, async (c) => {
+    const upd = await c.query(
+      `UPDATE queue_tickets SET recall_count = recall_count + 1, last_recalled_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND status = 'CALLED'`,
+      [ticketId],
+    );
+    if (!upd.rowCount) {
+      const cur = await c.query("SELECT status FROM queue_tickets WHERE id = $1", [ticketId]);
+      if (!cur.rowCount) throw notFound();
+      throw invalidTransition(cur.rows[0].status, "CALLED");
+    }
+    const ins = await c.query(
+      `WITH e AS (
+         INSERT INTO ticket_events (ticket_id, actor_id, from_status, to_status, note)
+         VALUES ($1, $2, 'CALLED', 'CALLED', $3) RETURNING *)
+       SELECT e.*, u.full_name AS actor_name, u.role AS actor_role FROM e JOIN users u ON u.id = e.actor_id`,
+      [ticketId, actorId, note],
+    );
+    return toEvent(ins.rows[0]);
+  });
 }
 
 const logEvent = (c: pg.PoolClient, ticketId: number, actorId: number, from: TicketStatus | null, to: TicketStatus, note: string | null) =>

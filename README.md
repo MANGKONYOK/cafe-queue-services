@@ -41,7 +41,7 @@ cp server/.env.example server/.env
 npm run db:up                      # PostgreSQL 16 on localhost:$DB_PORT (dev + test databases), all settings from server/.env
 npm run install:all                # npm ci in server/, client/ and e2e/
 npm run db:migrate                 # apply server/db/migrations
-npm run db:seed                    # 5 accounts, 4 counters (safe to re-run)
+npm run db:seed                    # 5 accounts, 4 counters, 7 menu items (safe to re-run)
 ```
 
 Seeded accounts (passwords are the `SEED_*` values from your `server/.env`; test accounts for markers are shared privately, never in Git):
@@ -78,7 +78,7 @@ npm run check:secrets
 
 Test IDs (`TEST-xx`) in the test names match `docs/sprints/sprint-1/sts-and-dod.md`.
 
-## 6. API (Sprint 1)
+## 6. API (Sprints 1 to 3)
 
 | Method | Path | Access |
 | --- | --- | --- |
@@ -98,6 +98,13 @@ Test IDs (`TEST-xx`) in the test names match `docs/sprints/sprint-1/sts-and-dod.
 | `GET` | `/api/tickets?categoryId=&status=` | Staff (assigned counters), admin |
 | `POST` | `/api/categories/:id/call-next` | Staff on that counter, admin: calls the oldest `WAITING` ticket |
 | `POST` | `/api/tickets/:id/serve`, `/complete`, `/no-show` | Staff on that counter, admin |
+| `POST` | `/api/tickets/:id/restore` | Staff on that counter, admin: a `MISSED` ticket back to the front of the line, once, within 8 hours (Lab 7, `BR-16`). A `CALLED` ticket not served within 60 seconds becomes `MISSED` (`BR-15`). |
+| `GET` | `/api/menu?categoryId=` | Signed in: available menu items (Sprint 2, `F-05`) |
+| `GET`, `POST` | `/api/tickets/:id/items` | Owner while `WAITING`/`CALLED`; staff on that counter and admin also while `SERVING` (`menuItemId`, `quantity` 1-20, optional `brewNote`) |
+| `DELETE` | `/api/tickets/:id/items/:itemId` | Same roles and statuses as adding |
+| `GET` | `/api/tickets/:id/events` | Owner; staff on that counter; admin: audit trail with actor name and role (Sprint 2, `F-06`) |
+| `POST` | `/api/tickets/:id/recall` | Staff on that counter, admin: call a `CALLED` guest again (optional `note`) |
+| `GET`, `POST` | `/api/tickets/:id/feedback` | Read: owner, staff on that counter, admin. Write: owner only, once, on a `COMPLETED` ticket (`rating` 1-5, optional `comment`) (Sprint 3, `F-07`) |
 
 Errors use one envelope: `{ "error": { "code", "message", "details" } }`. Full contracts: [`docs/system-sds.md`](docs/system-sds.md) section 3.
 
