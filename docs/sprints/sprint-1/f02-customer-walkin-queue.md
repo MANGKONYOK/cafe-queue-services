@@ -3,7 +3,7 @@
 **Feature ID:** `F-02`  
 **Owning Requirements:** `FR-03`, `FR-04`, `FR-05`, `BR-01`, `BR-02`, `BR-03`, `BR-05`, `BR-06`, `BR-07`, `BR-09`, `NFR-03`, `NFR-05`, `NFR-06`  
 **Dependencies:** `F-01` (session, roles, categories). Needs migration `002_queue_tickets`.  
-**Contract Version:** 1.3 (see section 9)  
+**Contract Version:** 1.4 (see section 9)  
 
 ---
 
@@ -91,10 +91,10 @@ Feature `F-02` delivers the customer-facing core of Omkoi Station, enabling walk
 ## 3. Business Rules & Validation
 - Only `CUSTOMER` creates tickets (`BR-09`); the ticket owner is the session user.
 - `categoryId`: positive integer of an existing category. `partySize`: integer 1-8 (`2.5` or `"2"` rejected). `specialRequests`: optional, at most 280 characters after trimming (`BR-03`).
-- The category must be open (`BR-02`); the customer must have no `WAITING`/`CALLED`/`SERVING` ticket in it (`BR-01`); both hold under concurrent requests (`NFR-06`).
+- The category must be open (`BR-02`); the customer must have no `WAITING`/`CALLED`/`SERVING`/`MISSED` ticket in it (`BR-01`; `MISSED` added in v1.4, `C-24`); both hold under concurrent requests (`NFR-06`).
 - Codes are `<PREFIX>-<NNN>` from `next_seq`, never reset or reused; after `999` they grow to four digits (`BR-07`).
 - Self-cancel: owner only (`BR-06`), status `WAITING` only, `cancelReason` 3-200 characters after trimming (`BR-05`).
-- `aheadCount` = `WAITING` tickets in the same category with a lower `seq_no`; `estWaitMins` = `aheadCount` x the counter's `estMinsPerTicket`. Both are `null` once the ticket is no longer `WAITING`.
+- `aheadCount` = `WAITING` tickets in the same category that will be called earlier: restored tickets first (by `restored_at`), then lower `seq_no` (v1.4; before `C-24` it was lower `seq_no` only); `estWaitMins` = `aheadCount` x the counter's `estMinsPerTicket`. Both are `null` once the ticket is no longer `WAITING`.
 
 ## 4. Failure & Boundary Cases
 | Case | Result |
@@ -187,3 +187,4 @@ Unauthenticated requests receive `401` on every endpoint above.
 | 1.1 | 2026-11-14 | PR #4 review commit | @kmood-Sakura | Join transaction with category row lock and unique index, `seq_no` ordering, customer-only join, accepted boundaries and `CALLED` cancel in `AC-07`/`AC-08`, `AC-16` concurrency, data, rules, failure cases, permissions, UI (`C-03`, `C-05`, `C-08`, `C-09`). |
 | 1.2 | 2026-11-15 | issue #3 (`F-04` contract commit) | @kmood-Sakura | Tickets add `estWaitMins` while `WAITING` (`C-19`); paused counters keep serving their queue (`BR-12`, `F-04`). Verified by `TEST-04`. |
 | 1.3 | 2026-11-15 | `422efbb` (PR #6 review) | @kmood-Sakura | A refused cancel (e.g. `409` after staff called the ticket) shows the server message in the banner; `categoryId` above INT4 is `400`, not `500` (`C-20`). Verified by `TEST-13`, `TEST-07`. |
+| 1.4 | 2026-11-29 | issue #28 (`C-24`, Lab 7) | @kmood-Sakura | `MISSED` counts as an active ticket (`BR-01`); `aheadCount` follows the new call order; the ticket card shows a 60-second countdown while `CALLED` and the missed notice with the restore deadline while `MISSED`; a customer cannot cancel a `MISSED` ticket (`BR-06` unchanged). Verified by `TEST-39`, `TEST-40`; see `F-03` v1.4 for `AC-M1`-`AC-M7`. |

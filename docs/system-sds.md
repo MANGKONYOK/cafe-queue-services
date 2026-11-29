@@ -149,11 +149,12 @@ erDiagram
    - Sequence Tracking: `next_seq INTEGER NOT NULL DEFAULT 1`, incremented only inside the join transaction (`UPDATE ... RETURNING`), never reset.
 4. **`queue_tickets` Table:**
    - Constraints: `party_size BETWEEN 1 AND 8`, `special_requests <= 280 chars`.
-   - Status: `CHECK (status IN ('WAITING', 'CALLED', 'SERVING', 'COMPLETED', 'NO_SHOW', 'CANCELLED'))`.
+   - Status: `CHECK (status IN ('WAITING', 'CALLED', 'SERVING', 'COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED'))` (`MISSED` added by migration `004`, `C-24`).
+   - Missed and restore (`BR-15`, `BR-16`, migration `004`): `missed_at`, `restored_at`, `restore_count` (0 or 1). `sweepMissed` runs before every `/api/tickets` request and inside the call-next transaction: `CALLED` rows with `called_at <= now() - 60 s` become `MISSED` (or `NO_SHOW` when `restore_count > 0`), and `MISSED` rows with `missed_at <= now() - 8 h` become `NO_SHOW`; each move writes one `ticket_events` row. The update re-checks the status, so repeated or parallel sweeps change a row once.
    - Ordering: `seq_no INTEGER NOT NULL` with `UNIQUE (category_id, seq_no)`; `ticket_code` is `prefix || '-' || lpad(seq_no, 3, '0')` and is `UNIQUE`. FIFO order and `aheadCount` use `seq_no`.
    - Join transaction (`BR-01`, `BR-02`, `BR-07`, `NFR-06`): `UPDATE service_categories SET next_seq = next_seq + 1 WHERE id = $1 AND is_open RETURNING next_seq - 1 AS seq_no` takes the category row lock, so joins to one category run one at a time; zero rows means paused (`409 CATEGORY_CLOSED`) or unknown (`404`). The active-ticket check and the insert follow in the same transaction.
-   - Unique active ticket backstop (`BR-01`): `CREATE UNIQUE INDEX one_active_ticket ON queue_tickets (customer_id, category_id) WHERE status IN ('WAITING', 'CALLED', 'SERVING')`; a violation maps to `409 DUPLICATE_ACTIVE_TICKET`.
-   - Call-next (`BR-10`): `SELECT ... WHERE category_id = $1 AND status = 'WAITING' ORDER BY seq_no LIMIT 1 FOR UPDATE SKIP LOCKED`, then a conditional `UPDATE ... WHERE status = 'WAITING'`, so two parallel calls take two different tickets.
+   - Unique active ticket backstop (`BR-01`): `CREATE UNIQUE INDEX one_active_ticket ON queue_tickets (customer_id, category_id) WHERE status IN ('WAITING', 'CALLED', 'SERVING', 'MISSED')` (`MISSED` since migration `004`); a violation maps to `409 DUPLICATE_ACTIVE_TICKET`.
+   - Call-next (`BR-10`): `SELECT ... WHERE category_id = $1 AND status = 'WAITING' ORDER BY restored_at IS NULL, restored_at, seq_no LIMIT 1 FOR UPDATE SKIP LOCKED` (restored tickets first since `C-24`), then a conditional `UPDATE ... WHERE status = 'WAITING'`, so two parallel calls take two different tickets.
    - Transitions (`BR-04`): every transition is a conditional `UPDATE ... WHERE id = $1 AND status = <expected>`; zero rows means `409 INVALID_STATE_TRANSITION`.
 5. **`ticket_events` Table:**
    - Append-only audit log capturing every state change, acting user ID and mandatory operational note (`BR-05`). Written from Sprint 1 in the same transaction as the change; read through an endpoint from Sprint 2 (`FR-09`).
@@ -168,6 +169,7 @@ Schema changes are numbered SQL files in `server/db/migrations/`, applied in ord
 | `001_auth_and_categories` | `users`, `user_sessions`, `service_categories` | `F-01` |
 | `002_queue_tickets` | `queue_tickets` (with `seq_no`, checks and `one_active_ticket` index), `ticket_events` | `F-02` |
 | `003_staff_counters` | `staff_counters` | `F-03` |
+| `004_missed_tickets` | `MISSED` status, `missed_at`, `restored_at`, `restore_count`, `one_active_ticket` index including `MISSED` | `F-03` v1.4 (`C-24`, issue #28) |
 
 ### 2.4 Idempotent Seed Specification (`npm run db:seed`)
 The seed script uses `ON CONFLICT DO UPDATE / NOTHING` on natural keys (`email`, `code`, `(staff_id, category_id)`) and never inserts explicit ids, so the `SERIAL` sequences stay correct for rows created later (for example by `F-04`). It refuses to run when a `SEED_*_PASSWORD` variable is missing:
