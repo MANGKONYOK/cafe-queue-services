@@ -137,9 +137,9 @@ export async function joinQueue(
 export async function callNext(pool: Pool, staffId: number, categoryId: number, counterName: string | null): Promise<number> {
   return withTx(pool, async (c) => {
     const next = await c.query(
-      `SELECT id FROM queue_tickets WHERE category_id = $1 AND status = 'WAITING'
+      `SELECT id FROM queue_tickets WHERE status = 'WAITING'
        ORDER BY seq_no LIMIT 1 FOR UPDATE SKIP LOCKED`,
-      [categoryId],
+      [],
     );
     if (!next.rowCount) throw queueEmpty();
     const id = next.rows[0].id as number;
