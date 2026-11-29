@@ -6,7 +6,7 @@ import { PG_INT_MAX, asyncHandler, forbidden, notFound, parseId, validationError
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { assignedCategoryIds, canOperate } from "../services/access.js";
 import {
-  DEFAULT_RECALL_NOTE, findTicket, joinQueue, listEvents, listTickets, recallTicket, restoreTicket, sweepMissed, toTicket, transition,
+  DEFAULT_RECALL_NOTE, findFeedback, findTicket, joinQueue, listEvents, listTickets, recallTicket, restoreTicket, submitFeedback, sweepMissed, toTicket, transition,
 } from "../services/tickets.js";
 
 const joinBody = z.object({
@@ -28,6 +28,11 @@ const cancelBody = text("cancelReason", 3, 200);
 const completeBody = text("completionSummary", 5, 500);
 const noShowBody = text("noShowNote", 3, 200);
 // BR-14 (F-06): the recall note is optional; blank means the default note; at most 200 characters after trimming.
+// BR-08 (F-07): 1-5 whole stars; the note is optional, at most 500 characters after trimming.
+const feedbackBody = z.object({
+  rating: z.number({ error: "rating must be a whole number from 1 to 5." }).int("rating must be a whole number from 1 to 5.").min(1, "rating must be from 1 to 5.").max(5, "rating must be from 1 to 5."),
+  comment: z.string({ error: "comment must be text." }).trim().max(500, "comment must be at most 500 characters.").optional(),
+});
 const recallBody = z.object({
   note: z.string({ error: "note must be text." }).trim().max(200, "note must be at most 200 characters.").optional(),
 });
@@ -184,6 +189,27 @@ export function ticketsRouter(pool: Pool) {
       const { note } = parse(recallBody, req.body ?? {});
       const event = await recallTicket(pool, req.user!.id, ticket.id, note?.trim() || DEFAULT_RECALL_NOTE);
       res.json({ ticket: toTicket((await findTicket(pool, ticket.id))!), event });
+    }),
+  );
+
+  // FR-10 (F-07): the rating of a ticket, for the owner, the counter's staff and admins.
+  router.get(
+    "/:id/feedback",
+    asyncHandler(async (req, res) => {
+      const ticket = await loadForUser(req);
+      res.json({ feedback: await findFeedback(pool, ticket.id) });
+    }),
+  );
+
+  // BR-08 (F-07): only the owner rates, once, and only a COMPLETED ticket.
+  router.post(
+    "/:id/feedback",
+    requireRole("CUSTOMER"),
+    asyncHandler(async (req, res) => {
+      const ticket = await loadForUser(req);
+      const { rating, comment } = parse(feedbackBody, req.body);
+      const feedback = await submitFeedback(pool, req.user!.id, ticket.id, rating, comment || null);
+      res.status(201).json({ feedback });
     }),
   );
 
