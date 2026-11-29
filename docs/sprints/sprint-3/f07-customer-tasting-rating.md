@@ -2,7 +2,7 @@
 **Feature Name:** Customer Post-Service Tasting Rating & Review  
 **Feature ID:** `F-07`  
 **Owning Requirements:** `FR-10`, `BR-06`, `BR-08`  
-**Dependencies:** `F-01` (auth & roles), `F-02` (customer tickets), `F-03` (`COMPLETED` ticket status). New migration `007_ticket_feedback.sql`.  
+**Dependencies:** `F-01` (auth & roles), `F-02` (customer tickets), `F-03` (`COMPLETED` ticket status). New migration `006_ticket_feedback.sql`.  
 **Delivery Schedule Note:** *Targeted for implementation and verification in Deliverable 2 (Issue `#26`, Part C Sprint 3 working progress).*  
 **Contract Version:** 1.0 (see section 9)
 
@@ -58,7 +58,7 @@ Checks run in Sprint 1 order: `401` session → `403` role/ownership/counter sco
 - **Ticket Response Addition (`toTicket`):**
   - Additive nullable field `feedback: { rating: number; comment: string | null; createdAt: string } | null` on ticket objects returned by `GET /api/tickets/my`, `GET /api/tickets`, and `GET /api/tickets/:id`.
 
-### 2.2 Data Contract (`server/db/migrations/007_ticket_feedback.sql`)
+### 2.2 Data Contract (`server/db/migrations/006_ticket_feedback.sql`)
 - **`ticket_feedback` Table:**
   ```sql
   CREATE TABLE ticket_feedback (
@@ -152,4 +152,4 @@ Unauthenticated requests receive `401`.
 ## 9. Version History
 | Version | Date | Commit | Author | Change |
 | :--- | :--- | :--- | :--- | :--- |
-| 1.0 | 2026-11-23 | issue #23 (F-07 contract, before code) | @MANGKONYOK | Initial Sprint 3 contract for customer tasting feedback (`FR-10`, `BR-08`, `007_ticket_feedback.sql`, `AC-28`–`AC-30`, `TEST-34`–`TEST-36`), targeted for Deliverable 2 Part C implementation. |
+| 1.0 | 2026-11-23 | issue #23 (F-07 contract, before code) | @MANGKONYOK | Initial Sprint 3 contract for customer tasting feedback (`FR-10`, `BR-08`, `006_ticket_feedback.sql`, `AC-28`–`AC-30`, `TEST-34`–`TEST-36`), targeted for Deliverable 2 Part C implementation. |

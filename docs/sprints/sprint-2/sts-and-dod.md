@@ -44,7 +44,7 @@ A Sprint 2 feature is **Done** only when all items below are fulfilled:
 
 - [ ] **Contract-First Compliance:** `f05-ticket-itemization.md`, `f06-audit-trail-and-recall.md`, and this STS/DoD are reviewed and merged on `staging` (`#23`) **before** feature implementation code begins.
 - [ ] **TDD Red-to-Green Evidence:** Separate RED (failing) and GREEN (passing) commits are preserved for both `F-05` (`#24`) and `F-06` (`#25`).
-- [ ] **Server-Side Enforcement & Persistence:** Migrations `006_ticket_items.sql` and `005_ticket_recall.sql` and idempotent menu seeds apply cleanly; `BR-13`, `BR-14`, `BR-06`, and `BR-09` are enforced on the server; all data persists in PostgreSQL 16.
+- [ ] **Server-Side Enforcement & Persistence:** Migrations `007_ticket_items.sql` and `005_ticket_recall.sql` and idempotent menu seeds apply cleanly; `BR-13`, `BR-14`, `BR-06`, and `BR-09` are enforced on the server; all data persists in PostgreSQL 16.
 - [ ] **Full Regression & New Tests Passing:** Sprint 1 (`TEST-01`–`TEST-25`) and Sprint 2 (`TEST-26`–`TEST-33`) suites, `scripts/check-secrets.sh`, and Docker build pass in CI (`test-and-docker`) with `0` failures and `0` skipped tests.
 - [ ] **UI & Responsive Polish:** `/queue` and `/staff` itemization panels, recall controls, and audit timeline render without horizontal overflow at `375px`, `768px`, and `1280px` (`NFR-05`), with loading, empty, and error states.
 - [ ] **Peer-Reviewed Release & Identifiable Tag:** Feature PRs reviewed by teammate into `staging`, then promoted to `main` via reviewed Release PR, auto-deployed to Cloud Run (`deploy.yml`), and tagged **`v2.7.0`** so the accepted Sprint 2 release stays identifiable on `main`.
