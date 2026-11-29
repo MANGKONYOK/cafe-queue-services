@@ -133,13 +133,16 @@ export async function joinQueue(
   });
 }
 
-/** BR-10: the server picks the oldest WAITING ticket; SKIP LOCKED lets parallel calls take different tickets. */
+/**
+ * BR-10: the server picks the oldest WAITING ticket *of this counter*; SKIP LOCKED lets parallel calls take
+ * different tickets. The category filter also keeps staff inside their assigned counters (BR-09, CDX-01).
+ */
 export async function callNext(pool: Pool, staffId: number, categoryId: number, counterName: string | null): Promise<number> {
   return withTx(pool, async (c) => {
     const next = await c.query(
-      `SELECT id FROM queue_tickets WHERE status = 'WAITING'
+      `SELECT id FROM queue_tickets WHERE category_id = $1 AND status = 'WAITING'
        ORDER BY seq_no LIMIT 1 FOR UPDATE SKIP LOCKED`,
-      [],
+      [categoryId],
     );
     if (!next.rowCount) throw queueEmpty();
     const id = next.rows[0].id as number;
