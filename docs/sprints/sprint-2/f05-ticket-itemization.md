@@ -208,3 +208,4 @@ Unauthenticated requests receive `401`.
 | Version | Date | Commit | Author | Change |
 | :--- | :--- | :--- | :--- | :--- |
 | 1.0 | 2026-11-23 | issue #23 (F-05 contract, before code) | @MANGKONYOK | Initial Sprint 2 contract for beverage/pastry itemization (`FR-09`, `BR-13`, `007_ticket_items.sql`, `AC-21`–`AC-24`, `TEST-26`–`TEST-29`). |
+| 1.1 | 2026-11-29 | issue #24 (before the implementation commit) | @kmood-Sakura | Migration is `007_ticket_items` (`C-25`). A `MISSED` ticket (`C-24`) is locked for items like a terminal ticket: `409 INVALID_STATE_TRANSITION` for every role until it is restored. `CATEGORY_MISMATCH` and `ITEM_UNAVAILABLE` are returned as `error.details.reason` under `400 VALIDATION_ERROR`. Check order on `POST /items`: `404` unknown item, `400` other counter or unavailable, `409` status lock. |
