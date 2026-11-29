@@ -77,8 +77,34 @@ export interface Ticket {
   /** F-06 (BR-14): recall attempts while CALLED. */
   recallCount?: number;
   lastRecalledAt?: string | null;
+  /** F-05 (BR-13): sum of the quantities of the attached items. */
+  itemCount?: number;
   /** F-07 (BR-08): the owner's rating, or null. */
   feedback?: TicketFeedback | null;
+}
+
+export interface MenuItem {
+  id: number;
+  categoryId: number;
+  code: string;
+  name: string;
+  description: string | null;
+  priceThb: number;
+  isAvailable: boolean;
+}
+
+export interface TicketItem {
+  id: number;
+  ticketId: number;
+  menuItemId: number;
+  menuCode: string;
+  menuName: string;
+  priceThb: number;
+  quantity: number;
+  brewNote: string | null;
+  addedByUserId: number;
+  addedByName: string;
+  createdAt: string;
 }
 
 export interface TicketFeedback {

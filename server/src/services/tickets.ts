@@ -65,6 +65,7 @@ const SELECT_TICKET = `
              AND CASE WHEN t.restored_at IS NULL THEN w.restored_at IS NOT NULL OR w.seq_no < t.seq_no
                       ELSE w.restored_at IS NOT NULL AND (w.restored_at, w.seq_no) < (t.restored_at, t.seq_no) END
          ) END AS ahead_count,
+         (SELECT COALESCE(sum(i.quantity), 0)::int FROM ticket_items i WHERE i.ticket_id = t.id) AS item_count,
          f.rating AS feedback_rating, f.comment AS feedback_comment, f.created_at AS feedback_created_at
   FROM queue_tickets t
   JOIN service_categories c ON c.id = t.category_id
@@ -108,6 +109,8 @@ export const toTicket = (r: Record<string, any>) => ({
   restoreCount: r.restore_count,
   // F-06 (BR-14): recall attempts while CALLED.
   recallCount: r.recall_count ?? 0,
+  // F-05 (BR-13): sum of the quantities of the attached items.
+  itemCount: r.item_count ?? 0,
   // F-07 (BR-08): the owner's rating, or null.
   feedback: r.feedback_rating == null ? null : { rating: r.feedback_rating, comment: r.feedback_comment ?? null, createdAt: r.feedback_created_at },
   lastRecalledAt: r.last_recalled_at ?? null,

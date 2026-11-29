@@ -46,6 +46,17 @@ const ASSIGNMENTS: [string, string][] = [
   ["dessert@omkoi.coffee", "DESSERT_LOUNGE"],
 ];
 
+/** F-05: counter code, item code, name, description, price in THB. */
+const MENU_ITEMS: [string, string, string, string, number][] = [
+  ["SLOW_BAR", "SB_DOI_MON_CHONG", "Doi Mon Chong Mist", "Mae Tuen 18-hour cold drip, wild honey, clarified pomelo shrub.", 220],
+  ["SLOW_BAR", "SB_MAE_TUEN_GESHA", "Mae Tuen V60 Gesha", "Washed Gesha micro-lot, hand-poured V60.", 190],
+  ["ESPRESSO_BAR", "EB_OMKOI_DIRTY", "Omkoi Highland Terroir Dirty", "Chilled highland milk under a hot ristretto.", 145],
+  ["ESPRESSO_BAR", "EB_MIST_MATCHA", "Highland Ceremonial Mist Matcha", "Ceremonial matcha whisked to order.", 155],
+  ["DESSERT_LOUNGE", "DL_OMKOI_PINECONE", "The Omkoi Pinecone", "Chocolate and pine-honey mousse shaped as a highland pinecone.", 185],
+  ["DESSERT_LOUNGE", "DL_PURPLE_YAM_MF", "Purple Yam & Coconut Mille-Feuille", "Layered purple yam cream and coconut.", 175],
+  ["ROASTERY_CONSULT", "RC_CUPPING_FLIGHT", "Single-Origin Cupping Flight", "Guided cupping of green and roasted lots.", 350],
+];
+
 /**
  * Idempotent seed (SDS 2.4): upserts on natural keys and never inserts explicit ids,
  * so SERIAL sequences stay correct. A re-seed does not overwrite `is_open`.
@@ -89,6 +100,16 @@ export async function seed(pool: Pool, passwords: SeedPasswords): Promise<void> 
          SELECT u.id, c.id FROM users u, service_categories c WHERE u.email = $1 AND c.code = $2
          ON CONFLICT DO NOTHING`,
         [email, code],
+      );
+    }
+    // F-05: counter menus, upserted on the natural key; an admin's is_available switch is kept.
+    for (const [categoryCode, code, name, description, priceThb] of MENU_ITEMS) {
+      await client.query(
+        `INSERT INTO menu_items (category_id, code, name, description, price_thb)
+         SELECT c.id, $2, $3, $4, $5 FROM service_categories c WHERE c.code = $1
+         ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
+           price_thb = EXCLUDED.price_thb`,
+        [categoryCode, code, name, description, priceThb],
       );
     }
     await client.query("COMMIT");

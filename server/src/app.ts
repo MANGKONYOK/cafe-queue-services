@@ -7,6 +7,7 @@ import { errorHandler, notFoundHandler } from "./errors.js";
 import { authRouter } from "./routes/auth.js";
 import { categoriesRouter } from "./routes/categories.js";
 import { healthRouter } from "./routes/health.js";
+import { menuRouter } from "./routes/menu.js";
 import { staffRouter } from "./routes/staff.js";
 import { ticketsRouter } from "./routes/tickets.js";
 import { sessionMiddleware } from "./session.js";
@@ -30,6 +31,7 @@ export function createApp({ config, pool, clientDist }: AppOptions) {
   app.use("/api/categories", categoriesRouter(pool));
   app.use("/api/tickets", ticketsRouter(pool));
   app.use("/api/staff", staffRouter(pool));
+  app.use("/api/menu", menuRouter(pool));
   app.use("/api", notFoundHandler);
 
   if (clientDist && fs.existsSync(path.join(clientDist, "index.html"))) {
