@@ -66,8 +66,8 @@ gantt
 - **Sprint Goal:** Attach Omkoi signature beverage/dessert items to tickets and expose the immutable transition audit trail + barista recall tracking (`F-05`, `F-06`), contract all Sprint 3 features (`F-07`, `F-08`), and deliver tested Sprint 3 progress (`F-07`) integrated on Cloud Run.
 - **Delivery Issues:**
   - **Issue `#23` (Contracts & Plan Baseline, `docs/23-sprint2-sprint3-contracts`):** Complete contracts, AC (`AC-21`–`AC-33`), and STS (`TEST-26`–`TEST-38`) for `F-05`–`F-08` plus updated SRS/SDS/Traceability before any runtime code (`staging` only, leaving `main` at `v2.6.0` during Lab 6 UAT).
-  - **Issue `#24` (`F-05`):** Highland Beverage & Pastry Itemization (`005_ticket_items.sql`, `GET /api/menu`, `/items`, `BR-13`, TDD `TEST-26`–`TEST-29`).
-  - **Issue `#25` (`F-06`):** Immutable Ticket Audit Trail & Barista Recall Tracking (`006_ticket_recall.sql`, `GET /events`, `POST /recall`, `BR-14`, TDD `TEST-30`–`TEST-33`) → Sprint 2 Release **`v2.7.0`**.
+  - **Issue `#24` (`F-05`):** Highland Beverage & Pastry Itemization (`006_ticket_items.sql`, `GET /api/menu`, `/items`, `BR-13`, TDD `TEST-26`–`TEST-29`).
+  - **Issue `#25` (`F-06`):** Immutable Ticket Audit Trail & Barista Recall Tracking (`005_ticket_recall.sql`, `GET /events`, `POST /recall`, `BR-14`, TDD `TEST-30`–`TEST-33`) → Sprint 2 Release **`v2.7.0`**.
 - **Dependencies:** Sprint 1 core ticket state machine and database models (`v1.4.0` / `v2.6.0`).
 - **Completion Outcome & Evidence:**
   - Itemized tickets, audit events, and recall tracking verified in UI, API, and Cloud SQL PostgreSQL 16.

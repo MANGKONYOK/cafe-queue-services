@@ -74,6 +74,22 @@ export interface Ticket {
   /** #28: while MISSED, until when staff can restore it (missed + 8 h). */
   restoreDeadline?: string | null;
   restoreCount?: number;
+  /** F-06 (BR-14): recall attempts while CALLED. */
+  recallCount?: number;
+  lastRecalledAt?: string | null;
+}
+
+/** F-06 (FR-09): one audit trail row. */
+export interface TicketEvent {
+  id: number;
+  ticketId: number;
+  fromStatus: TicketStatus | null;
+  toStatus: TicketStatus;
+  note: string | null;
+  actorId: number;
+  actorName: string;
+  actorRole: string;
+  createdAt: string;
 }
 
 export interface Category {

@@ -6,7 +6,7 @@ import { PG_INT_MAX, asyncHandler, forbidden, notFound, parseId, validationError
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { assignedCategoryIds, canOperate } from "../services/access.js";
 import {
-  findTicket, joinQueue, listEvents, listTickets, restoreTicket, sweepMissed, toTicket, transition,
+  DEFAULT_RECALL_NOTE, findTicket, joinQueue, listEvents, listTickets, recallTicket, restoreTicket, sweepMissed, toTicket, transition,
 } from "../services/tickets.js";
 
 const joinBody = z.object({
@@ -27,6 +27,10 @@ const text = (field: string, min: number, max: number) =>
 const cancelBody = text("cancelReason", 3, 200);
 const completeBody = text("completionSummary", 5, 500);
 const noShowBody = text("noShowNote", 3, 200);
+// BR-14 (F-06): the recall note is optional; blank means the default note; at most 200 characters after trimming.
+const recallBody = z.object({
+  note: z.string({ error: "note must be text." }).trim().max(200, "note must be at most 200 characters.").optional(),
+});
 
 const listQuery = z.object({
   // An empty value (?categoryId=&status=) means "not given".
@@ -159,6 +163,27 @@ export function ticketsRouter(pool: Pool) {
       const ticket = await loadForUser(req);
       await restoreTicket(pool, req.user!.id, ticket.id);
       await reply(res, ticket.id);
+    }),
+  );
+
+  // FR-09 (F-06): the audit trail, for the owner, the counter's staff and admins.
+  router.get(
+    "/:id/events",
+    asyncHandler(async (req, res) => {
+      const ticket = await loadForUser(req);
+      res.json({ events: await listEvents(pool, ticket.id) });
+    }),
+  );
+
+  // BR-14 (F-06): assigned staff or an admin call a CALLED guest again.
+  router.post(
+    "/:id/recall",
+    requireRole("STAFF", "ADMIN"),
+    asyncHandler(async (req, res) => {
+      const ticket = await loadForUser(req);
+      const { note } = parse(recallBody, req.body ?? {});
+      const event = await recallTicket(pool, req.user!.id, ticket.id, note?.trim() || DEFAULT_RECALL_NOTE);
+      res.json({ ticket: toTicket((await findTicket(pool, ticket.id))!), event });
     }),
   );
 

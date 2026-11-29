@@ -2,6 +2,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import { ACTIVE, api, ApiError, type Category, type Ticket } from "../api";
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
+import { AuditHistory } from "../components/AuditHistory";
 import { CategoryCard } from "../components/CategoryCard";
 import { Countdown, timeOfDay } from "../components/Countdown";
 import { NoteDialog } from "../components/NoteDialog";
@@ -93,6 +94,9 @@ function TicketCard({ ticket, onCancel }: { ticket: Ticket; onCancel?: () => voi
           {ticket.callDeadline && <Countdown deadline={ticket.callDeadline} className="font-mono" />}
         </p>
       )}
+      {ticket.status === "CALLED" && (ticket.recallCount ?? 0) > 0 && (
+        <p role="status" className="text-sm font-medium text-terracotta-dark">Recalled {ticket.recallCount}x - please proceed to the counter</p>
+      )}
       {ticket.status === "MISSED" && (
         <p role="status" className="text-sm font-medium text-terracotta-dark">
           {ticket.restoreDeadline
@@ -106,6 +110,7 @@ function TicketCard({ ticket, onCancel }: { ticket: Ticket; onCancel?: () => voi
           Cancel ticket
         </button>
       )}
+      <AuditHistory ticketId={ticket.id} ticketCode={ticket.ticketCode} />
     </article>
   );
 }

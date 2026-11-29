@@ -2,7 +2,7 @@
 **Feature Name:** Immutable Ticket Audit Trail & Barista Recall Tracking  
 **Feature ID:** `F-06`  
 **Owning Requirements:** `FR-09`, `BR-04`, `BR-05`, `BR-06`, `BR-09`, `BR-14`  
-**Dependencies:** `F-01` (auth & roles), `F-02` (`ticket_events` written from Sprint 1), `F-03` (staff counter lifecycle). New migration `006_ticket_recall.sql`.  
+**Dependencies:** `F-01` (auth & roles), `F-02` (`ticket_events` written from Sprint 1), `F-03` (staff counter lifecycle). New migration `005_ticket_recall.sql`.  
 **Contract Version:** 1.0 (see section 9)
 
 ---
@@ -85,7 +85,7 @@ Checks run in Sprint 1 order: `401` session → `403` role/ownership/counter sco
 - **Ticket Response Addition (`toTicket`):**
   - Additive fields `recallCount` (`INTEGER >= 0`, default `0`) and `lastRecalledAt` (`string | null`) included on every returned ticket.
 
-### 2.2 Data Contract (`server/db/migrations/006_ticket_recall.sql`)
+### 2.2 Data Contract (`server/db/migrations/005_ticket_recall.sql`)
 - Additive migration on `queue_tickets`:
   ```sql
   ALTER TABLE queue_tickets
@@ -172,4 +172,4 @@ Unauthenticated requests receive `401`.
 ## 9. Version History
 | Version | Date | Commit | Author | Change |
 | :--- | :--- | :--- | :--- | :--- |
-| 1.0 | 2026-11-23 | issue #23 (F-06 contract, before code) | @MANGKONYOK | Initial Sprint 2 contract for immutable audit trail read API and barista recall tracking (`FR-09`, `BR-14`, `006_ticket_recall.sql`, `AC-25`–`AC-27`, `TEST-30`–`TEST-33`). |
+| 1.0 | 2026-11-23 | issue #23 (F-06 contract, before code) | @MANGKONYOK | Initial Sprint 2 contract for immutable audit trail read API and barista recall tracking (`FR-09`, `BR-14`, `005_ticket_recall.sql`, `AC-25`–`AC-27`, `TEST-30`–`TEST-33`). |
