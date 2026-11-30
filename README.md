@@ -105,6 +105,7 @@ Test IDs (`TEST-xx`) in the test names match `docs/sprints/sprint-1/sts-and-dod.
 | `GET` | `/api/tickets/:id/events` | Owner; staff on that counter; admin: audit trail with actor name and role (Sprint 2, `F-06`) |
 | `POST` | `/api/tickets/:id/recall` | Staff on that counter, admin: call a `CALLED` guest again (optional `note`) |
 | `GET`, `POST` | `/api/tickets/:id/feedback` | Read: owner, staff on that counter, admin. Write: owner only, once, on a `COMPLETED` ticket (`rating` 1-5, optional `comment`) (Sprint 3, `F-07`) |
+| `GET` | `/api/analytics/summary?from=&to=` | Staff (assigned counters only), admin: station and per-counter wait/service/no-show/rating metrics and UTC hourly throughput (Sprint 3, `F-08`) |
 
 Errors use one envelope: `{ "error": { "code", "message", "details" } }`. Full contracts: [`docs/system-sds.md`](docs/system-sds.md) section 3.
 

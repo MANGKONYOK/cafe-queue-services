@@ -144,4 +144,36 @@ export interface StaffMember {
   categoryIds: number[];
 }
 
+export interface AnalyticsMetrics {
+  totalTickets: number;
+  completedCount: number;
+  noShowCount: number;
+  cancelledCount: number;
+  activeCount: number;
+  noShowRatePct: number;
+  avgWaitMins: number | null;
+  avgServiceMins: number | null;
+  avgRating: number | null;
+  ratingCount: number;
+}
+
+export interface CategoryAnalytics extends AnalyticsMetrics {
+  categoryId: number;
+  code: string;
+  name: string;
+  prefix: string;
+}
+
+export interface HourlyThroughput {
+  hour: number;
+  count: number;
+}
+
+export interface AnalyticsSummary {
+  range: { from: string | null; to: string | null };
+  station: AnalyticsMetrics;
+  byCategory: CategoryAnalytics[];
+  hourlyThroughput: HourlyThroughput[];
+}
+
 export const homeFor = (role: Role) => (role === "CUSTOMER" ? "/queue" : "/staff");

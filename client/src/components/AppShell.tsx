@@ -16,9 +16,19 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
             <p className="text-xs text-mist/70">สถานีอมก๋อย · {title}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            {user?.role === "ADMIN" && (
-              <nav aria-label="Admin" className="flex gap-1">
-                {[["/staff", "Console"], ["/admin", "Counters"]].map(([to, label]) => (
+            {(user?.role === "STAFF" || user?.role === "ADMIN") && (
+              <nav aria-label={user.role === "ADMIN" ? "Admin" : "Staff"} className="flex gap-1">
+                {(user.role === "ADMIN"
+                  ? [
+                      ["/staff", "Console"],
+                      ["/admin", "Counters"],
+                      ["/analytics", "Analytics"],
+                    ]
+                  : [
+                      ["/staff", "Console"],
+                      ["/analytics", "Analytics"],
+                    ]
+                ).map(([to, label]) => (
                   <NavLink
                     key={to}
                     to={to}
