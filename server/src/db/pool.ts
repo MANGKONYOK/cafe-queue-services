@@ -1,8 +1,10 @@
 import pg from "pg";
 
 export type Pool = pg.Pool;
+/** A pool or a client inside a transaction: anything that runs a query. */
+export type Db = Pool | pg.PoolClient;
 
-/** Default connections per process; Cloud Run lowers it with PG_POOL_MAX (deployment design D-1). */
+/** Connections per process; Cloud Run lowers it with PG_POOL_MAX (deployment design D-1). */
 export const DEFAULT_POOL_MAX = 10;
 
 export function createPool(connectionString: string, max: number = DEFAULT_POOL_MAX): pg.Pool {

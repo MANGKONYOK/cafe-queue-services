@@ -1,7 +1,8 @@
 import bcrypt from "bcryptjs";
 import type { Pool } from "./pool.js";
+import { withTx } from "./tx.js";
 
-export const BCRYPT_COST = 10; // NFR-01
+const BCRYPT_COST = 10; // NFR-01
 
 export interface SeedPasswords {
   admin: string;
@@ -57,10 +58,7 @@ const MENU_ITEMS: [string, string, string, string, number][] = [
   ["ROASTERY_CONSULT", "RC_CUPPING_FLIGHT", "Single-Origin Cupping Flight", "Guided cupping of green and roasted lots.", 350],
 ];
 
-/**
- * Idempotent seed (SDS 2.4): upserts on natural keys and never inserts explicit ids,
- * so SERIAL sequences stay correct. A re-seed does not overwrite `is_open`.
- */
+/** Idempotent seed (SDS 2.4): upserts on natural keys, never explicit ids; a re-seed keeps `is_open`. */
 export async function seed(pool: Pool, passwords: SeedPasswords): Promise<void> {
   const [admin, staff, customer] = await Promise.all([
     bcrypt.hash(passwords.admin, BCRYPT_COST),
@@ -74,9 +72,7 @@ export async function seed(pool: Pool, passwords: SeedPasswords): Promise<void> 
     ["boom@omkoi.coffee", "Boom", "CUSTOMER", customer],
     ["hongtae@omkoi.coffee", "Hongtae", "CUSTOMER", customer],
   ];
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+  await withTx(pool, async (client) => {
     for (const [email, fullName, role, hash] of users) {
       await client.query(
         `INSERT INTO users (email, full_name, role, password_hash) VALUES ($1, $2, $3, $4)
@@ -112,11 +108,5 @@ export async function seed(pool: Pool, passwords: SeedPasswords): Promise<void> 
         [categoryCode, code, name, description, priceThb],
       );
     }
-    await client.query("COMMIT");
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }

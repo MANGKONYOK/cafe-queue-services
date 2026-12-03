@@ -1,5 +1,8 @@
 import type { Pool } from "../db/pool.js";
+import { forbidden, notFound } from "../errors.js";
 import type { AuthUser } from "../middleware/auth.js";
+import { parseId } from "../validation.js";
+import { findTicket } from "./tickets.js";
 
 /** BR-09: ADMIN operates every counter; STAFF only those in staff_counters; CUSTOMER none. */
 export async function canOperate(pool: Pool, user: AuthUser, categoryId: number): Promise<boolean> {
@@ -23,4 +26,17 @@ export async function assignedCategoryIds(pool: Pool, user: AuthUser): Promise<n
 export async function publicUser(pool: Pool, user: AuthUser) {
   const ids = await assignedCategoryIds(pool, user);
   return ids ? { ...user, assignedCategoryIds: ids } : user;
+}
+
+/** BR-06 / BR-09: the ticket at `rawId` if the user may see it; a customer gets 403 for foreign and missing alike. */
+export async function loadTicketFor(pool: Pool, user: AuthUser, rawId: string) {
+  const id = parseId(rawId);
+  const ticket = id ? await findTicket(pool, id) : undefined;
+  if (user.role === "CUSTOMER") {
+    if (!ticket || ticket.customer_id !== user.id) throw forbidden();
+    return ticket;
+  }
+  if (!ticket) throw notFound();
+  if (!(await canOperate(pool, user, ticket.category_id))) throw forbidden();
+  return ticket;
 }

@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from "express";
+import { RESTORE_WINDOW_HOURS } from "./domain/tickets.js";
 
 /** A refusal the client may see: status, stable code, safe message, optional details. */
 export class AppError extends Error {
@@ -18,18 +19,16 @@ export const notFound = () => new AppError(404, "NOT_FOUND", "Resource not found
 export const validationError = (fields: Record<string, string>) =>
   new AppError(400, "VALIDATION_ERROR", "The request is not valid.", { fields });
 
-/** Largest value of a PostgreSQL INTEGER (INT4): ids above it are a 400, never a database error. */
-export const PG_INT_MAX = 2147483647;
-
-/** A positive id that fits an INTEGER column, from a path segment; null when it is not one. */
-export const parseId = (raw: string) => {
-  const id = Number(raw);
-  return Number.isInteger(id) && id > 0 && id <= PG_INT_MAX ? id : null;
-};
-
-/** Turns a zod failure into `details.fields` ({ field: message }). */
-export const zodFields = (issues: { path: PropertyKey[]; message: string }[]) =>
-  Object.fromEntries(issues.map((i) => [String(i.path[0] ?? "body"), i.message]));
+export const duplicateActive = () =>
+  new AppError(409, "DUPLICATE_ACTIVE_TICKET", "You already hold an active ticket in this category.");
+export const categoryClosed = () => new AppError(409, "CATEGORY_CLOSED", "This counter is paused and not taking new guests.");
+export const queueEmpty = () => new AppError(409, "QUEUE_EMPTY", "No guests are waiting at this counter.");
+export const invalidTransition = (from: string, to: string) =>
+  new AppError(409, "INVALID_STATE_TRANSITION", `A ${from} ticket cannot become ${to}.`, { from, to });
+export const restoreWindowClosed = () =>
+  new AppError(409, "RESTORE_WINDOW_CLOSED", `This ticket was missed more than ${RESTORE_WINDOW_HOURS} hours ago and can no longer be restored.`);
+export const duplicateFeedback = () => new AppError(409, "DUPLICATE_FEEDBACK", "This ticket has already been rated.");
+export const duplicateCategory = () => new AppError(409, "DUPLICATE_CATEGORY", "A counter with this code or prefix already exists.");
 
 /** Express 4 does not catch rejected promises; route them to the error handler. */
 export const asyncHandler =
