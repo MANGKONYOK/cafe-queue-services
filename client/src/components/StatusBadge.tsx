@@ -1,4 +1,4 @@
-import type { TicketStatus } from "../api";
+import type { TicketStatus } from "../types";
 
 const STYLE: Record<TicketStatus, string> = {
   WAITING: "bg-limewash text-walnut",
