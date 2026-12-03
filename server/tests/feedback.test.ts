@@ -1,11 +1,8 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { categoryId, loginAs, makeTestApp, passwords, resetAndSeed } from "./helpers.js";
+import { categoryId, join, makeTestApp, resetAndSeed, signInAs } from "./helpers.js";
 
-/**
- * F-07 (Sprint 3): post-service tasting rating (FR-10, BR-08).
- * Contract: docs/sprints/sprint-3/f07-customer-tasting-rating.md, TEST-34 and TEST-35.
- */
+/** F-07 (FR-10, BR-08): TEST-34, TEST-35; contract docs/sprints/sprint-3/f07-customer-tasting-rating.md. */
 const { app, pool } = makeTestApp();
 let SB: number, EB: number, DL: number;
 
@@ -15,9 +12,7 @@ beforeEach(async () => {
 });
 afterAll(() => pool.end());
 
-const as = (email: string, kind: keyof typeof passwords) => loginAs(app, email, passwords[kind]).then((r) => r.agent);
-const join = async (agent: request.Agent, category: number) =>
-  (await agent.post("/api/tickets").send({ categoryId: category, partySize: 2 })).body.ticket;
+const as = signInAs(app);
 /** Joins, then staff call, serve and complete the ticket. */
 async function completed(customer: request.Agent, staff: request.Agent, category: number) {
   const t = await join(customer, category);

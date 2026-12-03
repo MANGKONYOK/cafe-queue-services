@@ -1,4 +1,8 @@
+import { render } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
+import { App } from "../App";
+import { AuthProvider } from "../auth";
 
 type Reply = { status?: number; body: unknown };
 export type Handler = (body: any, url: URL) => Reply | Promise<Reply>;
@@ -31,3 +35,17 @@ export const ticket = (over: Record<string, unknown> = {}) => ({
   customerId: 4, customerName: "Boom", partySize: 2, specialRequests: null, status: "WAITING", counterName: null,
   completionSummary: null, cancelReason: null, noShowNote: null, createdAt: "2026-11-15T03:00:00Z", aheadCount: 0, estWaitMins: 0, ...over,
 });
+
+export const admin = { id: 1, email: "admin@omkoi.coffee", fullName: "Khun Mee", role: "ADMIN", assignedCategoryIds: [1, 2, 3, 4] };
+export const barista = { id: 2, email: "barista@omkoi.coffee", fullName: "Khun Noble", role: "STAFF", assignedCategoryIds: [1, 2] };
+export const boom = { id: 4, email: "boom@omkoi.coffee", fullName: "Boom", role: "CUSTOMER" };
+
+/** The whole app at `path`, as the browser would load it. */
+export const renderAt = (path: string) =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </MemoryRouter>,
+  );

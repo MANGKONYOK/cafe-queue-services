@@ -1,15 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
-import { categories, fakeApi } from "./fakeApi";
+import { admin, barista, boom, categories, fakeApi, renderAt } from "./fakeApi";
 
 /** TEST-38 (F-08, AC-31, AC-33, NFR-05): operational analytics dashboard (component, mocked API). */
-const admin = { id: 1, email: "admin@omkoi.coffee", fullName: "Khun Mee", role: "ADMIN", assignedCategoryIds: [1, 2, 3, 4] };
-const barista = { id: 2, email: "barista@omkoi.coffee", fullName: "Khun Noble", role: "STAFF", assignedCategoryIds: [1, 2] };
-const boom = { id: 4, email: "boom@omkoi.coffee", fullName: "Boom", role: "CUSTOMER" };
 
 const sampleSummary = (over: Record<string, unknown> = {}) => ({
   range: { from: null, to: null },
@@ -49,15 +43,6 @@ const sampleSummary = (over: Record<string, unknown> = {}) => ({
   ],
   ...over,
 });
-
-const renderAt = (path: string) =>
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
 
 describe("TEST-38 / AC-31, AC-33, NFR-05: analytics dashboard (component, mocked API)", () => {
   it("renders KPI cards, counter breakdown and hourly throughput for ADMIN", async () => {

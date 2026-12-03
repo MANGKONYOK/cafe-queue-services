@@ -1,25 +1,14 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
-import { categories as seedCategories, fakeApi } from "./fakeApi";
+import { admin, categories as seedCategories, fakeApi, renderAt } from "./fakeApi";
 
-const admin = { id: 1, email: "admin@omkoi.coffee", fullName: "Khun Mee", role: "ADMIN", assignedCategoryIds: [1, 2, 3, 4] };
 const staffList = [
   { id: 2, fullName: "Khun Noble", email: "barista@omkoi.coffee", categoryIds: [1, 2] },
   { id: 3, fullName: "Khun Fah", email: "dessert@omkoi.coffee", categoryIds: [3] },
 ];
 
-const renderAdmin = () =>
-  render(
-    <MemoryRouter initialEntries={["/admin"]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
+const renderAdmin = () => renderAt("/admin");
 
 describe("TEST-25 / AC-17, AC-18, NFR-05: admin counters page (component, mocked API)", () => {
   it("pauses a counter, saves its staff and creates a counter after a field error", async () => {

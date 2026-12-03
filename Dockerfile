@@ -1,6 +1,4 @@
-# ============================================================================
-# Stage 1: Build Frontend (React 18 + Vite)
-# ============================================================================
+# Stage 1: build the client (React + Vite)
 FROM node:22-alpine AS client-builder
 WORKDIR /app/client
 COPY client/package*.json ./
@@ -9,9 +7,7 @@ COPY client/ ./
 ENV VITE_API_URL=""
 RUN npm run build
 
-# ============================================================================
-# Stage 2: Build Backend (Express + TypeScript + node-pg-migrate)
-# ============================================================================
+# Stage 2: build the server (Express + TypeScript), keep production dependencies only
 FROM node:22-alpine AS server-builder
 WORKDIR /app/server
 COPY server/package*.json ./
@@ -19,9 +15,7 @@ RUN npm ci
 COPY server/ ./
 RUN npm run build && npm prune --omit=dev
 
-# ============================================================================
-# Stage 3: Unified Production Runtime (API + Built React SPA on PORT 3000)
-# ============================================================================
+# Stage 3: runtime, API and built client on PORT 3000
 FROM node:22-alpine AS production
 WORKDIR /app/server
 

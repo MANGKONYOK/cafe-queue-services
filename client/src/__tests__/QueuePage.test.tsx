@@ -1,21 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
-import { categories, fakeApi, ticket } from "./fakeApi";
+import { boom, categories, fakeApi, renderAt, ticket } from "./fakeApi";
 
-const boom = { id: 4, email: "boom@omkoi.coffee", fullName: "Boom", role: "CUSTOMER" };
-
-const renderQueue = () =>
-  render(
-    <MemoryRouter initialEntries={["/queue"]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
+const renderQueue = () => renderAt("/queue");
 
 describe("TEST-13 / AC-04, NFR-05: customer queue portal (component, mocked API)", () => {
   it("shows the loading state while the queue is being fetched", async () => {

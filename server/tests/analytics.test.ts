@@ -1,11 +1,8 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { categoryId, createCustomers, loginAs, makeTestApp, passwords, resetAndSeed, ticketRow } from "./helpers.js";
+import { categoryId, createCustomers, join, makeTestApp, resetAndSeed, signInAs, ticketRow } from "./helpers.js";
 
-/**
- * F-08 (Sprint 3): Station Operational Analytics & Wait-Time Dashboard (FR-10, BR-09).
- * Contract: docs/sprints/sprint-3/f08-operational-analytics.md, TEST-37 (AC-31, AC-32, AC-33).
- */
+/** F-08 (FR-10, BR-09): TEST-37, AC-31 to AC-33; contract docs/sprints/sprint-3/f08-operational-analytics.md. */
 const { app, pool } = makeTestApp();
 let SB: number, EB: number, DL: number, RC: number;
 
@@ -17,9 +14,7 @@ beforeEach(async () => {
 });
 afterAll(() => pool.end());
 
-const as = (email: string, kind: keyof typeof passwords) => loginAs(app, email, passwords[kind]).then((r) => r.agent);
-const join = async (agent: request.Agent, category: number) =>
-  (await agent.post("/api/tickets").send({ categoryId: category, partySize: 2 })).body.ticket;
+const as = signInAs(app);
 
 async function stampTimes(
   ticketId: number,
@@ -36,15 +31,7 @@ async function stampTimes(
   );
 }
 
-/**
- * Seeds deterministic operational history across SLOW_BAR (5 tickets) and DESSERT_LOUNGE (1 ticket):
- * - SB-001 COMPLETED (2026-11-28 09:00Z, wait 10m, service 6m, rating 5)
- * - SB-002 COMPLETED (2026-11-28 09:30Z, wait 20m, service 12m, rating 4)
- * - SB-003 NO_SHOW   (2026-11-28 10:00Z, wait 6m)
- * - SB-004 CANCELLED (2026-11-28 10:15Z, never called)
- * - SB-005 CALLED overdue (created now-301s, called now-61s -> wait 4m, swept to MISSED on analytics read)
- * - DL-001 COMPLETED (2026-11-28 10:45Z, wait 8m, service 15m, rating 3)
- */
+/** Six fixed tickets (SB-001..SB-005, DL-001) with known waits, service times and ratings; SB-005 is swept to MISSED on read. */
 async function seedAnalyticsScenario() {
   const guests = await createCustomers(pool, 4);
   const g1 = await as("boom@omkoi.coffee", "customer");

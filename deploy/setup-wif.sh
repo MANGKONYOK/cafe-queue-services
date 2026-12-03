@@ -1,25 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ==============================================================================
-# Omkoi Station - keyless GitHub Actions -> GCP sign-in (Lab 5 Issue #11, Guide Episode 6.2-6.3)
-# ==============================================================================
-# Creates, idempotently:
-#   - the deployer service account omkoi-queue-deployer (no JSON key, ever)
-#   - its least-privilege roles: run.developer (project), artifactregistry.writer
-#     (repository omkoi-queue only), iam.serviceAccountUser (on omkoi-queue-runner only)
-#   - Workload Identity pool github-actions + OIDC provider github-main, accepting only
-#     this repository, refs/heads/main, deploy.yml and the GitHub environment "demo"
-# Run AFTER deploy/deploy.sh (it needs omkoi-queue-runner and the Artifact Registry repo).
-#
-# Usage:
-#   DRY_RUN=1 bash deploy/setup-wif.sh   # print every gcloud command, change nothing
-#   bash deploy/setup-wif.sh             # apply, then print the 4 GitHub "demo" variables
-#
-# Environment (optional): PROJECT_ID (default: active gcloud project), REGION (asia-southeast1),
-#   GITHUB_OWNER, GITHUB_REPO, REPO_ID, OWNER_ID, ENV_NAME (demo).
-# The IDs are public numbers from: gh api repos/MANGKONYOK/cafe-queue-services --jq '.id, .owner.id'
-# ==============================================================================
+# Keyless GitHub -> GCP sign-in (WIF): run after deploy.sh; DRY_RUN=1 prints every command (docs/labs/lab-05/deployment.md 4.2).
 
 DRY_RUN="${DRY_RUN:-0}"
 REGION="${REGION:-asia-southeast1}"
