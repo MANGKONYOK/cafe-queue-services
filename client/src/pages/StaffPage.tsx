@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
 import { NoteDialog } from "../components/NoteDialog";
 import { Empty, ErrorBanner, Loading } from "../components/States";
 import { TicketRow, type NoteAction } from "../components/staff/TicketRow";
-import { ACTIVE, type Category, type Ticket, type TicketStatus } from "../types";
+import { ACTIVE, type Category, type Ticket, type TicketPage, type TicketStatus } from "../types";
 import { useApiError } from "../useApiError";
 import { usePolling } from "../usePolling";
 
 type Filter = "ACTIVE" | TicketStatus;
 const FILTERS: Filter[] = ["ACTIVE", "WAITING", "CALLED", "MISSED", "SERVING", "COMPLETED", "NO_SHOW", "CANCELLED"];
+// D-9 (I-11): finished tickets are not polled with the queue; they load on demand, a page at a time.
+const HISTORY: Filter[] = ["COMPLETED", "NO_SHOW", "CANCELLED"];
+const PAGE = 50;
+type History = { tickets: Ticket[]; next: string | null };
 
 type Dialog = { ticket: Ticket; kind: NoteAction };
 const DIALOG = {
@@ -26,6 +30,8 @@ export function StaffPage() {
   const [tab, setTab] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>("ACTIVE");
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [history, setHistory] = useState<History | null>(null);
+  const extended = useRef(false); // true once Load more was used: polling then keeps the loaded pages
   const [station, setStation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,16 +53,33 @@ export function StaffPage() {
       if (!me) return;
       const id = tab ?? c.categories.find((x) => me.assignedCategoryIds?.includes(x.id))?.id;
       if (id === undefined) return setTickets([]);
-      setTickets((await api<{ tickets: Ticket[] }>(`/tickets?categoryId=${id}`)).tickets);
+      setTickets((await api<TicketPage>(`/tickets?categoryId=${id}&status=ACTIVE`)).tickets);
+      if (HISTORY.includes(filter) && !extended.current) {
+        const page = await api<TicketPage>(`/tickets?categoryId=${id}&status=${filter}&limit=${PAGE}`);
+        setHistory({ tickets: page.tickets, next: page.nextCursor });
+      }
     } catch (e) {
       fail(e);
     }
-  }, [tab, refresh, fail]);
+  }, [tab, filter, refresh, fail]);
   usePolling(load);
-  // Switching counters fetches that counter's queue at once instead of waiting for the next poll.
+  // Switching counters or the filter fetches at once instead of waiting for the next poll.
   useEffect(() => {
-    if (tab !== null) void load();
-  }, [tab]);
+    extended.current = false;
+    setHistory(null);
+    if (tab !== null || HISTORY.includes(filter)) void load();
+  }, [tab, filter]);
+
+  const loadMore = async () => {
+    if (!history?.next) return;
+    try {
+      const page = await api<TicketPage>(`/tickets?categoryId=${current}&status=${filter}&limit=${PAGE}&cursor=${history.next}`);
+      extended.current = true;
+      setHistory({ tickets: [...history.tickets, ...page.tickets], next: page.nextCursor });
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   const act = async (path: string, body: unknown = {}) => {
     setBusy(true);
@@ -72,7 +95,9 @@ export function StaffPage() {
   };
 
   const waiting = tickets?.filter((t) => t.status === "WAITING").length ?? 0;
-  const shown = (tickets ?? []).filter((t) => (filter === "ACTIVE" ? ACTIVE.includes(t.status) : t.status === filter));
+  const isHistory = HISTORY.includes(filter);
+  const list = isHistory ? (history?.tickets ?? null) : tickets;
+  const shown = (list ?? []).filter((t) => (filter === "ACTIVE" ? ACTIVE.includes(t.status) : t.status === filter));
 
   return (
     <AppShell title="Counter console">
@@ -138,7 +163,7 @@ export function StaffPage() {
             </label>
           </div>
 
-          {!tickets ? (
+          {!list ? (
             <Loading />
           ) : shown.length === 0 ? (
             <Empty message={filter === "ACTIVE" ? "No guests waiting" : "No tickets with this status"} />
@@ -155,6 +180,11 @@ export function StaffPage() {
                 />
               ))}
             </ul>
+          )}
+          {isHistory && history?.next && (
+            <button type="button" onClick={() => void loadMore()} className="rounded-md border border-limewash bg-white px-4 py-2 text-sm font-medium text-walnut hover:bg-limewash/40">
+              Load more
+            </button>
           )}
         </div>
       )}

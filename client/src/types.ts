@@ -27,7 +27,9 @@ export interface Ticket {
   counterName: string | null;
   completionSummary: string | null;
   cancelReason: string | null;
-  noShowNote: string | null;
+  /** Staff and admin only (BR-06, I-12). */
+  noShowNote?: string | null;
+  assignedStaffId?: number | null;
   createdAt: string;
   aheadCount: number | null;
   /** aheadCount x the counter's minutes per guest; null once no longer WAITING. */
@@ -77,6 +79,12 @@ export interface TicketFeedback {
   createdAt: string;
 }
 
+/** I-11: one page of a ticket list; pass `nextCursor` back as `cursor` for the next page. */
+export interface TicketPage {
+  tickets: Ticket[];
+  nextCursor: string | null;
+}
+
 /** F-06 (FR-09): one audit trail row. */
 export interface TicketEvent {
   id: number;
@@ -84,7 +92,8 @@ export interface TicketEvent {
   fromStatus: TicketStatus | null;
   toStatus: TicketStatus;
   note: string | null;
-  actorId: number;
+  /** A customer gets it on their own steps only (BR-06, I-12). */
+  actorId?: number;
   actorName: string;
   actorRole: string;
   createdAt: string;

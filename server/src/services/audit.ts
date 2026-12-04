@@ -1,6 +1,7 @@
 import type { Db, Pool } from "../db/pool.js";
 import { withTx } from "../db/tx.js";
 import { invalidTransition, notFound } from "../errors.js";
+import type { AuthUser } from "../middleware/auth.js";
 
 export const DEFAULT_RECALL_NOTE = "Customer re-called at counter";
 
@@ -9,6 +10,19 @@ const toEvent = (e: Record<string, any>) => ({
   id: e.id, ticketId: e.ticket_id, fromStatus: e.from_status, toStatus: e.to_status, note: e.note,
   actorId: e.actor_id, actorName: e.actor_name, actorRole: e.actor_role, createdAt: e.created_at,
 });
+
+/** Notes a guest already sees on the ticket itself: the completion summary and the cancel reason. */
+const SHARED_NOTE_STATUSES = new Set(["COMPLETED", "CANCELLED"]);
+
+type AuditEvent = ReturnType<typeof toEvent>;
+
+/** BR-06 (I-12): a customer sees every step, but a staff id and an internal note only on their own steps. */
+export const eventsFor = (viewer: AuthUser, events: AuditEvent[]) =>
+  viewer.role !== "CUSTOMER"
+    ? events
+    : events.map(({ actorId, ...e }) =>
+        actorId === viewer.id ? { ...e, actorId } : { ...e, note: SHARED_NOTE_STATUSES.has(e.toStatus) ? e.note : null },
+      );
 
 export async function listEvents(db: Db, ticketId: number) {
   const { rows } = await db.query(

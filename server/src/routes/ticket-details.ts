@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Pool } from "../db/pool.js";
 import { asyncHandler } from "../errors.js";
 import { requireRole } from "../middleware/auth.js";
-import { DEFAULT_RECALL_NOTE, listEvents, recallTicket } from "../services/audit.js";
+import { DEFAULT_RECALL_NOTE, eventsFor, listEvents, recallTicket } from "../services/audit.js";
 import { findFeedback, submitFeedback } from "../services/feedback.js";
 import { addItem, listItems, removeItem } from "../services/items.js";
 import { ticketById, type TicketRow } from "../services/tickets.js";
@@ -27,7 +27,7 @@ export function addTicketDetailRoutes(router: Router, pool: Pool, load: (req: Re
     "/:id/events",
     asyncHandler(async (req, res) => {
       const ticket = await load(req);
-      res.json({ events: await listEvents(pool, ticket.id) });
+      res.json({ events: eventsFor(req.user!, await listEvents(pool, ticket.id)) });
     }),
   );
 

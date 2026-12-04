@@ -216,12 +216,14 @@ Schema changes are numbered SQL files in `server/db/migrations/`, applied in ord
 | `007_ticket_items` | `menu_items`, `ticket_items` (`BR-13`) | `F-05` (Sprint 2) |
 | `005_ticket_recall` | `queue_tickets.recall_count`, `queue_tickets.last_recalled_at` (`BR-14`) | `F-06` (Sprint 2) |
 | `006_ticket_feedback` | `ticket_feedback` with `UNIQUE (ticket_id)` (`BR-08`) | `F-07` (Sprint 3) |
+| `009_ticket_lists` | index `(customer_id, id DESC)` on `queue_tickets` for `/api/tickets/my` | `F-02` (issue #46, `I-11`) |
+| `010_unique_counter_name` | unique index on `lower(name)` of `service_categories` (`BR-11`) | `F-04` (issue #46, `I-19`) |
 | `008_login_attempts` | `login_attempts` (failed sign-ins per email, `locked_until`) (`BR-17`) | `F-01` (issue #45, `I-06`) |
 
 *(Feature `F-08` Operational Analytics requires no new migration; it aggregates existing `service_categories`, `queue_tickets`, and `ticket_feedback` tables.)*
 
 ### 2.4 Idempotent Seed Specification (`npm run db:seed`)
-The seed script uses `ON CONFLICT DO UPDATE / NOTHING` on natural keys (`email`, `code`, `(staff_id, category_id)`) and never inserts explicit ids, so the `SERIAL` sequences stay correct for rows created later (for example by `F-04`). It refuses to run when a `SEED_*_PASSWORD` variable is missing:
+The seed script uses natural keys (`email`, `code`, `(staff_id, category_id)`) and never inserts explicit ids, so the `SERIAL` sequences stay correct for rows created later (for example by `F-04`). It runs on every release (the migrate job), so since issue #46 (finding `I-02`) it only adds what is missing: users are upserted (role and password from Secret Manager), counters and menu items use `ON CONFLICT DO NOTHING` so an admin's name, description, minutes, `is_open` and `is_available` survive, and a seed staff assignment is inserted only for a counter that the same seed run created, so an assignment the admin removed never comes back. It refuses to run when a `SEED_*_PASSWORD` variable is missing:
 
 ```sql
 -- Seeded Users (passwords read only from SEED_*_PASSWORD environment variables)
@@ -239,12 +241,10 @@ VALUES
 ('ESPRESSO_BAR', 'Highland Espresso & Artisan Beverage Bar', 'EB', 'Speed-bar espresso, Omkoi Dirty Coffee and artisan ceremonial matcha.', 5, true),
 ('DESSERT_LOUNGE', 'Chiang Rai Mist Tea & Highland Dessert Table', 'DL', 'Seated table service for northern pastries and artisanal loose-leaf teas.', 15, true),
 ('ROASTERY_CONSULT', 'Omkoi Roastery & Bean Wholesale Consultation', 'RC', '1-on-1 green and roasted bean cupping and wholesale consultation.', 20, false)
-ON CONFLICT (code) DO UPDATE SET
-  name = EXCLUDED.name,
-  description = EXCLUDED.description,
-  est_mins_per_ticket = EXCLUDED.est_mins_per_ticket;
+ON CONFLICT (code) DO NOTHING
+RETURNING code;  -- only these new counters get the seed staff assignments
 ```
-*(Notice: `ROASTERY_CONSULT` is seeded with `is_open = false` for the `BR-02` demonstration. A re-seed does not overwrite `is_open`, so automated tests set the fixture state they need themselves instead of relying on the seed.)*
+*(Notice: `ROASTERY_CONSULT` is seeded with `is_open = false` for the `BR-02` demonstration. A re-seed changes no existing counter, so automated tests set the fixture state they need themselves instead of relying on the seed.)*
 
 ---
 
@@ -307,24 +307,24 @@ Every response also carries `Content-Security-Policy` (`default-src 'self'`, `fr
 | `POST` | `/api/auth/logout` | Public | None | `200 OK` `{"status":"logged_out"}`; session row deleted (if any), cookie cleared, also for an expired or unknown session | - |
 | `GET` | `/api/auth/me` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"user":{id,email,fullName,role}}` (+ `assignedCategoryIds` for `STAFF`/`ADMIN`) | `401` Unauthenticated |
 | `GET` | `/api/categories` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"categories":[...]}` (each with `waitingCount`) | `401` Unauthenticated |
-| `POST` | `/api/categories` | `ADMIN` | `{"code","name","prefix","description","estMinsPerTicket","isOpen"}` | `201 Created` `{"category":{...}}` | `400` invalid (`BR-11`), `401`, `403`, `409` `DUPLICATE_CATEGORY` |
-| `PATCH` | `/api/categories/:id` | `ADMIN` | any of `{"name","description","estMinsPerTicket","isOpen"}` | `200 OK` `{"category":{...}}` | `400` (incl. `code`/`prefix`), `401`, `403`, `404` |
+| `POST` | `/api/categories` | `ADMIN` | `{"code","name","prefix","description","estMinsPerTicket","isOpen"}` | `201 Created` `{"category":{...}}` | `400` invalid (`BR-11`), `401`, `403`, `409` `DUPLICATE_CATEGORY` (code, prefix or name, any case) |
+| `PATCH` | `/api/categories/:id` | `ADMIN` | any of `{"name","description","estMinsPerTicket","isOpen"}` | `200 OK` `{"category":{...}}` | `400` (incl. `code`/`prefix`), `401`, `403`, `404`, `409` `DUPLICATE_CATEGORY` (name, any case) |
 | `PUT` | `/api/categories/:id/staff` | `ADMIN` | `{"staffIds":[2,3]}` | `200 OK` `{"categoryId","staffIds"}` | `400` non-`STAFF` id, `401`, `403`, `404` |
 | `GET` | `/api/staff` | `ADMIN` | None | `200 OK` `{"staff":[{id,fullName,email,categoryIds}]}` | `401`, `403` |
 | `POST` | `/api/tickets` | `CUSTOMER` | `{"categoryId":1,"partySize":2,"specialRequests":"V60 Drip"}` | `201 Created` `{"ticket":{...}}` | `400` Invalid party size / length (`BR-03`), `401` Unauth, `403` `STAFF`/`ADMIN` (`BR-09`), `404` Unknown category, `409` Active ticket exists (`BR-01`), `409` Category paused (`BR-02`) |
-| `GET` | `/api/tickets/my` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"tickets":[...]}` (caller's own tickets with `aheadCount`) | `401` Unauthenticated |
-| `GET` | `/api/tickets` | `STAFF` (assigned counters), `ADMIN` | Query: `?categoryId=&status=` | `200 OK` `{"tickets":[...]}` (ordered `seq_no ASC`; without `categoryId`, `STAFF` see only assigned counters) | `400` Invalid filter, `401` Unauth, `403` `CUSTOMER` role or unassigned `categoryId` (`BR-09`), `404` unknown `categoryId` for `ADMIN` |
-| `GET` | `/api/tickets/:id` | Owner `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"ticket":{...},"events":[...]}` | `401` Unauth, `403` Non-owner customer (`BR-06`), `404` Not found |
+| `GET` | `/api/tickets/my` | `CUSTOMER`, `STAFF`, `ADMIN` | Query: `?limit=&cursor=` | `200 OK` `{"tickets":[...],"nextCursor":"41" or null}` (caller's own tickets, newest first, with `aheadCount`; `limit` 1-100, default 100) | `400` Invalid `limit`/`cursor`, `401` Unauthenticated |
+| `GET` | `/api/tickets` | `STAFF` (assigned counters), `ADMIN` | Query: `?categoryId=&status=&limit=&cursor=` | `200 OK` `{"tickets":[...],"nextCursor":"1-50" or null}` (ordered `seq_no ASC`; without `categoryId`, `STAFF` see only assigned counters; `limit` 1-100, default 100) | `400` Invalid filter, `401` Unauth, `403` `CUSTOMER` role or unassigned `categoryId` (`BR-09`), `404` unknown `categoryId` for `ADMIN` |
+| `GET` | `/api/tickets/:id` | Owner `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"ticket":{...},"events":[...]}` (a `CUSTOMER` gets no staff-only fields, `BR-06`) | `401` Unauth, `403` Non-owner customer (`BR-06`), `404` Not found |
 | `POST` | `/api/tickets/:id/cancel` | Owner `CUSTOMER` (only if `WAITING`), `STAFF` (assigned counter), `ADMIN` | `{"cancelReason":"Schedule changed"}` | `200 OK` `{"ticket":{...}}` | `400` Missing reason (`BR-05`), `403` Non-owner (`BR-06`) or unassigned counter (`BR-09`), `409` Already `CALLED`/`SERVING` for a customer, or terminal (`BR-04`, `BR-06`) |
 | `POST` | `/api/categories/:id/call-next` | `STAFF` (assigned counter), `ADMIN` | `{"counterName":"Slow Bar Station 1"}` (optional) | `200 OK` `{"ticket":{...}}` (the oldest `WAITING` ticket, now `CALLED`) | `401` Unauth, `403` if `CUSTOMER` or unassigned counter (`BR-09`), `404` Unknown category, `409` `QUEUE_EMPTY` (`BR-10`) |
-| `POST` | `/api/tickets/:id/serve` | `STAFF` (assigned counter), `ADMIN` | None | `200 OK` `{"ticket":{...}}` | `401` Unauth, `403` if `CUSTOMER` or unassigned counter, `404` Not found, `409` Not in `CALLED` state (`BR-04`) |
+| `POST` | `/api/tickets/:id/serve` | `STAFF` (assigned counter), `ADMIN` | None | `200 OK` `{"ticket":{...}}` (`assignedStaffId` = the caller) | `401` Unauth, `403` if `CUSTOMER` or unassigned counter, `404` Not found, `409` Not in `CALLED` state (`BR-04`) |
 | `POST` | `/api/tickets/:id/complete` | `STAFF` (assigned counter), `ADMIN` | `{"completionSummary":"Served 2x V60 Mae Tuen Washed"}` | `200 OK` `{"ticket":{...}}` | `400` Missing summary (`BR-05`), `403` if `CUSTOMER` or unassigned counter, `404` Not found, `409` Not in `SERVING` state (`BR-04`) |
 | `POST` | `/api/tickets/:id/no-show` | `STAFF` (assigned counter), `ADMIN` | `{"noShowNote":"Called 3x over 5 mins, no response"}` | `200 OK` `{"ticket":{...}}` | `400` Missing note (`BR-05`), `403` if `CUSTOMER` or unassigned counter, `404` Not found, `409` Not in `CALLED` state (`BR-04`) |
 | `GET` | `/api/menu` | `CUSTOMER`, `STAFF`, `ADMIN` | Query: `?categoryId=` | `200 OK` `{"items":[...]}` (`F-05`) | `400` Invalid `categoryId`, `401` Unauth |
 | `GET` | `/api/tickets/:id/items` | Owner `CUSTOMER`, `STAFF` (assigned), `ADMIN` | None | `200 OK` `{"items":[...],"totalItems":2,"totalPriceThb":440}` (`F-05`) | `400`, `401`, `403` Non-owner / unassigned counter, `404` (`STAFF`/`ADMIN`) |
 | `POST` | `/api/tickets/:id/items` | Owner `CUSTOMER` (`WAITING`/`CALLED`), `STAFF`/`ADMIN` (`WAITING`/`CALLED`/`SERVING`) | `{"menuItemId":1,"quantity":2,"brewNote":"Less ice"}` | `201 Created` `{"item":{...}}` (`F-05`, `BR-13`) | `400` Bad qty/note or `CATEGORY_MISMATCH`/`ITEM_UNAVAILABLE`, `401`, `403`, `404`, `409` Status locked |
 | `DELETE` | `/api/tickets/:id/items/:itemId` | Same as `POST /items` | None | `200 OK` `{"deletedItemId":10}` (`F-05`, `BR-13`) | `400`, `401`, `403`, `404`, `409` Status locked |
-| `GET` | `/api/tickets/:id/events` | Owner `CUSTOMER`, `STAFF` (assigned), `ADMIN` | None | `200 OK` `{"events":[...]}` with `actorName` & `actorRole` (`F-06`) | `400`, `401`, `403` Non-owner / unassigned counter, `404` (`STAFF`/`ADMIN`) |
+| `GET` | `/api/tickets/:id/events` | Owner `CUSTOMER`, `STAFF` (assigned), `ADMIN` | None | `200 OK` `{"events":[...]}` with `actorName` & `actorRole` (`F-06`); for a `CUSTOMER` without staff `actorId` and internal notes (`BR-06`) | `400`, `401`, `403` Non-owner / unassigned counter, `404` (`STAFF`/`ADMIN`) |
 | `POST` | `/api/tickets/:id/recall` | `STAFF` (assigned counter), `ADMIN` | `{"note":"Called 2nd time"}` (optional) | `200 OK` `{"ticket":{...},"event":{...}}` (`F-06`, `BR-14`) | `400` `note > 200`, `401`, `403` `CUSTOMER` or unassigned counter, `404`, `409` Not `CALLED` |
 | `POST` | `/api/tickets/:id/feedback` | Owner `CUSTOMER` (`COMPLETED` only, once) | `{"rating":5,"comment":"Clean floral finish"}` | `201 Created` `{"feedback":{...}}` (`F-07`, `BR-08`) | `400` Bad rating/comment, `401`, `403` Non-owner / `STAFF` / `ADMIN`, `409` Not `COMPLETED` or `DUPLICATE_FEEDBACK` |
 | `GET` | `/api/tickets/:id/feedback` | Owner `CUSTOMER`, `STAFF` (assigned), `ADMIN` | None | `200 OK` `{"feedback":{...} or null}` (`F-07`) | `400`, `401`, `403`, `404` (`STAFF`/`ADMIN`) |

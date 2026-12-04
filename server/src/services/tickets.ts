@@ -1,5 +1,6 @@
 import type { Db } from "../db/pool.js";
 import { CALL_GRACE_SECONDS, RESTORE_WINDOW_HOURS, type TicketStatus } from "../domain/tickets.js";
+import type { AuthUser } from "../middleware/auth.js";
 
 // ahead_count follows the call order of BR-10: restored tickets first, then by sequence number.
 const SELECT_TICKET = `
@@ -67,19 +68,47 @@ export async function findTicket(db: Db, id: number) {
   return rows[0] as TicketRow | undefined;
 }
 
+export type Ticket = ReturnType<typeof toTicket>;
+
+/** BR-06 (I-12): a customer's view of a ticket holds no staff note and no staff id. */
+export const ticketFor = (viewer: AuthUser, ticket: Ticket) => {
+  if (viewer.role !== "CUSTOMER") return ticket;
+  const { noShowNote: _note, assignedStaffId: _staff, ...shared } = ticket;
+  return shared;
+};
+
 /** The API view of a ticket that is known to exist. */
 export const ticketById = async (db: Db, id: number) => toTicket((await findTicket(db, id))!);
 
-export async function listTickets(db: Db, where: { customerId?: number; categoryIds?: number[]; statuses?: TicketStatus[] }) {
+/** I-11: list size; a page is at most this many tickets. */
+export const MAX_PAGE = 100;
+
+/** A customer's list goes newest first (cursor = last id); the staff list FIFO per counter (cursor = `categoryId-seqNo`). */
+export async function listTickets(
+  db: Db,
+  where: { customerId?: number; categoryIds?: number[]; statuses?: TicketStatus[] },
+  page: { limit?: number; cursor?: [number, number?] } = {},
+) {
   const clauses: string[] = [];
   const params: unknown[] = [];
-  if (where.customerId !== undefined) clauses.push(`t.customer_id = $${params.push(where.customerId)}`);
+  const mine = where.customerId !== undefined;
+  if (mine) clauses.push(`t.customer_id = $${params.push(where.customerId)}`);
   if (where.categoryIds) clauses.push(`t.category_id = ANY($${params.push(where.categoryIds)})`);
   if (where.statuses) clauses.push(`t.status = ANY($${params.push(where.statuses)})`);
-  const order = where.customerId !== undefined ? "t.id DESC" : "t.category_id, t.seq_no";
+  const [a, b] = page.cursor ?? [];
+  if (a !== undefined) {
+    clauses.push(mine ? `t.id < $${params.push(a)}` : `(t.category_id, t.seq_no) > ($${params.push(a)}, $${params.push(b)})`);
+  }
+  const limit = page.limit ?? MAX_PAGE;
   const { rows } = await db.query(
-    `${SELECT_TICKET} ${clauses.length ? "WHERE " + clauses.join(" AND ") : ""} ORDER BY ${order}`,
+    `${SELECT_TICKET} ${clauses.length ? "WHERE " + clauses.join(" AND ") : ""}
+     ORDER BY ${mine ? "t.id DESC" : "t.category_id, t.seq_no"} LIMIT $${params.push(limit + 1)}`,
     params,
   );
-  return rows.map(toTicket);
+  const more = rows.length > limit;
+  const last = rows[limit - 1];
+  return {
+    tickets: rows.slice(0, limit).map(toTicket),
+    nextCursor: more ? (mine ? String(last.id) : `${last.category_id}-${last.seq_no}`) : null,
+  };
 }

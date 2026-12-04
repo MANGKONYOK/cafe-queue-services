@@ -57,6 +57,9 @@ const toCategory = (r: Record<string, any>) => ({
   waitingCount: r.waiting_count,
 });
 
+/** BR-11: a unique code, prefix or name (any case, migration 010) is a 409, not a 500. */
+const isDuplicate = (err: unknown) => (err as { code?: string }).code === "23505";
+
 const PATCH_COLUMNS: Record<string, string> = {
   name: "name",
   description: "description",
@@ -93,7 +96,7 @@ export function categoriesRouter(pool: Pool) {
         );
         res.status(201).json({ category: toCategory(await findCategory(rows[0].id)) });
       } catch (err) {
-        if ((err as { code?: string }).code === "23505") throw duplicateCategory();
+        if (isDuplicate(err)) throw duplicateCategory();
         throw err;
       }
     }),
@@ -115,7 +118,11 @@ export function categoriesRouter(pool: Pool) {
       const sets: string[] = [];
       const params: unknown[] = [id];
       for (const [key, value] of Object.entries(b)) sets.push(`${PATCH_COLUMNS[key]} = $${params.push(value)}`);
-      await pool.query(`UPDATE service_categories SET ${sets.join(", ")}, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, params);
+      await pool
+        .query(`UPDATE service_categories SET ${sets.join(", ")}, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, params)
+        .catch((err) => {
+          throw isDuplicate(err) ? duplicateCategory() : err;
+        });
       res.json({ category: toCategory(await findCategory(id)) });
     }),
   );

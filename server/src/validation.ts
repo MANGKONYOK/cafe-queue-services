@@ -38,16 +38,42 @@ export const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infe
 export const idField = (name: string) =>
   z.number({ error: `${name} must be a positive integer.` }).int().positive().max(PG_INT_MAX, `${name} is not a valid id.`);
 
-/** An id in the query string; an empty value (?categoryId=) means not given. */
+/** An empty query value (?categoryId=) means not given. */
+const blankIsMissing = (v: unknown) => (v === "" ? undefined : v);
+
+/** An id in the query string. */
 export const idQuery = (name: string) =>
   z.preprocess(
-    (v) => (v === "" ? undefined : v),
+    blankIsMissing,
     z
       .string({ error: `${name} is not a valid id.` })
       .refine((v) => parseId(v) !== null, `${name} is not a valid id.`)
       .transform(Number)
       .optional(),
   );
+
+/** I-11: ?limit= from 1 to `max`. */
+export const limitQuery = (max: number) => {
+  const message = `limit must be a whole number from 1 to ${max}.`;
+  return z.preprocess(
+    blankIsMissing,
+    z.string({ error: message }).refine((v) => (parseId(v) ?? Infinity) <= max, message).transform(Number).optional(),
+  );
+};
+
+/** I-11: ?cursor= exactly as the last page's `nextCursor` gave it: `parts` ids joined by `-`. */
+export const cursorQuery = (parts: 1 | 2) => {
+  const message = "cursor is not valid; use the nextCursor of the previous page.";
+  const ids = (v: string) => v.split("-").map(parseId);
+  return z.preprocess(
+    blankIsMissing,
+    z
+      .string({ error: message })
+      .refine((v) => ids(v).length === parts && ids(v).every((id) => id !== null), message)
+      .transform((v) => ids(v) as [number, number?])
+      .optional(),
+  );
+};
 
 /** Any string field: no control characters (I-03). */
 export const text = (name: string, error?: string) =>
