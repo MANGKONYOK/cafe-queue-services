@@ -1,13 +1,13 @@
 import type { Request, Router } from "express";
 import { z } from "zod";
 import type { Pool } from "../db/pool.js";
-import { asyncHandler, validationError } from "../errors.js";
+import { asyncHandler } from "../errors.js";
 import { requireRole } from "../middleware/auth.js";
 import { DEFAULT_RECALL_NOTE, listEvents, recallTicket } from "../services/audit.js";
 import { findFeedback, submitFeedback } from "../services/feedback.js";
 import { addItem, listItems, removeItem } from "../services/items.js";
 import { ticketById, type TicketRow } from "../services/tickets.js";
-import { idField, optionalNote, parse, parseId, wholeNumber } from "../validation.js";
+import { idField, optionalNote, parse, pathId, wholeNumber } from "../validation.js";
 
 const recallBody = z.object({ note: optionalNote("note", 200) });
 const itemBody = z.object({
@@ -69,8 +69,7 @@ export function addTicketDetailRoutes(router: Router, pool: Pool, load: (req: Re
     "/:id/items/:itemId",
     asyncHandler(async (req, res) => {
       const ticket = await load(req);
-      const itemId = parseId(String(req.params.itemId));
-      if (!itemId) throw validationError({ itemId: "itemId is not a valid id." });
+      const itemId = pathId(String(req.params.itemId), "itemId");
       await removeItem(pool, req.user!.role, ticket.id, itemId);
       res.json({ deletedItemId: itemId });
     }),

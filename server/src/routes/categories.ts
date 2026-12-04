@@ -7,7 +7,7 @@ import { requireAuth, requireRole } from "../middleware/auth.js";
 import { canOperate } from "../services/access.js";
 import { callNext } from "../services/lifecycle.js";
 import { ticketById } from "../services/tickets.js";
-import { PG_INT_MAX, optionalText, parse, parseId, requiredText } from "../validation.js";
+import { PG_INT_MAX, optionalText, parse, pathId, requiredText } from "../validation.js";
 
 const callNextBody = z.object({ counterName: optionalText("counterName", 50) });
 
@@ -66,8 +66,7 @@ const PATCH_COLUMNS: Record<string, string> = {
 
 export function categoriesRouter(pool: Pool) {
   const router = Router();
-  const findCategory = async (id: number | null) =>
-    id ? (await pool.query(`${SELECT_CATEGORY} WHERE c.id = $1`, [id])).rows[0] : undefined;
+  const findCategory = async (id: number) => (await pool.query(`${SELECT_CATEGORY} WHERE c.id = $1`, [id])).rows[0];
 
   // FR-02: read-only directory for every signed-in role, with the queue length (C-19).
   router.get(
@@ -106,7 +105,7 @@ export function categoriesRouter(pool: Pool) {
     requireAuth(pool),
     requireRole("ADMIN"),
     asyncHandler(async (req, res) => {
-      const id = parseId(req.params.id);
+      const id = pathId(req.params.id);
       if (!(await findCategory(id))) throw notFound();
       const body = req.body ?? {};
       for (const fixed of ["code", "prefix"]) {
@@ -121,20 +120,21 @@ export function categoriesRouter(pool: Pool) {
     }),
   );
 
-  // FR-08 / BR-09: replace the set of STAFF accounts operating this counter.
+  // FR-08 / BR-09: replace the set of STAFF accounts operating this counter; I-05: one save at a time per counter.
   router.put(
     "/:id/staff",
     requireAuth(pool),
     requireRole("ADMIN"),
     asyncHandler(async (req, res) => {
-      const id = parseId(req.params.id);
+      const id = pathId(req.params.id);
       if (!(await findCategory(id))) throw notFound();
       const { staffIds } = parse(staffBody, req.body);
-      if (staffIds.length) {
-        const { rowCount } = await pool.query("SELECT 1 FROM users WHERE id = ANY($1) AND role = 'STAFF'", [staffIds]);
-        if (rowCount !== staffIds.length) throw validationError({ staffIds: "Every id must belong to a STAFF account." });
-      }
       await withTx(pool, async (c) => {
+        await c.query("SELECT 1 FROM service_categories WHERE id = $1 FOR NO KEY UPDATE", [id]);
+        if (staffIds.length) {
+          const { rowCount } = await c.query("SELECT 1 FROM users WHERE id = ANY($1) AND role = 'STAFF'", [staffIds]);
+          if (rowCount !== staffIds.length) throw validationError({ staffIds: "Every id must belong to a STAFF account." });
+        }
         await c.query("DELETE FROM staff_counters WHERE category_id = $1", [id]);
         if (staffIds.length) {
           await c.query("INSERT INTO staff_counters (staff_id, category_id) SELECT unnest($1::int[]), $2", [staffIds, id]);
@@ -151,8 +151,7 @@ export function categoriesRouter(pool: Pool) {
     requireRole("STAFF", "ADMIN"),
     asyncHandler(async (req, res) => {
       const user = req.user!;
-      const id = parseId(req.params.id);
-      if (!id) throw user.role === "ADMIN" ? notFound() : forbidden();
+      const id = pathId(req.params.id);
       if (!(await canOperate(pool, user, id))) throw forbidden(); // staff on an unassigned (or unknown) counter
       if (!(await findCategory(id))) throw notFound();
       const { counterName } = parse(callNextBody, req.body);

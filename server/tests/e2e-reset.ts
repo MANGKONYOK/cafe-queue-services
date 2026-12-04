@@ -5,7 +5,7 @@ import migrate from "./global-setup.js";
 
 await migrate();
 const pool = createPool(process.env.DATABASE_URL!);
-await pool.query("TRUNCATE users, user_sessions, service_categories RESTART IDENTITY CASCADE");
+await pool.query("TRUNCATE users, user_sessions, login_attempts, service_categories RESTART IDENTITY CASCADE");
 await seed(pool, seedPasswordsFromEnv());
 await pool.end();
 console.log("e2e database reset and seeded");

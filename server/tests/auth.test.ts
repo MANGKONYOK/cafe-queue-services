@@ -133,8 +133,9 @@ describe("TEST-15 / AC-13: logout and session expiry", () => {
     expect(await sessionCount()).toBe(1);
   });
 
-  it("returns 401 for logout without a session", async () => {
+  it("returns 200 and clears the cookie for logout without a session (I-18)", async () => {
     const res = await request(app).post("/api/auth/logout");
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(200);
+    expect(sessionCookie(res)).toMatch(/Expires=Thu, 01 Jan 1970/);
   });
 });
