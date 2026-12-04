@@ -216,6 +216,7 @@ Schema changes are numbered SQL files in `server/db/migrations/`, applied in ord
 | `007_ticket_items` | `menu_items`, `ticket_items` (`BR-13`) | `F-05` (Sprint 2) |
 | `005_ticket_recall` | `queue_tickets.recall_count`, `queue_tickets.last_recalled_at` (`BR-14`) | `F-06` (Sprint 2) |
 | `006_ticket_feedback` | `ticket_feedback` with `UNIQUE (ticket_id)` (`BR-08`) | `F-07` (Sprint 3) |
+| `008_login_attempts` | `login_attempts` (failed sign-ins per email, `locked_until`) (`BR-17`) | `F-01` (issue #45, `I-06`) |
 
 *(Feature `F-08` Operational Analytics requires no new migration; it aggregates existing `service_categories`, `queue_tickets`, and `ticket_feedback` tables.)*
 
@@ -281,14 +282,29 @@ All application errors return standard HTTP error status codes with an `error` e
 }
 ```
 
+| Status | `code` | When |
+| :--- | :--- | :--- |
+| `400` | `VALIDATION_ERROR` | A body, query or path id fails its schema (`details.fields`), including a text field with a control character (`U+0000`-`U+001F` except tab, LF, CR, and `U+007F`), or the body is not valid JSON. |
+| `400` | `BAD_REQUEST` | Any other malformed request, e.g. a URL whose `%` escapes do not decode. |
+| `401` | `UNAUTHORIZED` / `INVALID_CREDENTIALS` | No live session / wrong email or password. |
+| `403` | `FORBIDDEN` | Role, ownership or counter scope (`BR-06`, `BR-09`). |
+| `404` | `NOT_FOUND` | Unknown resource. |
+| `409` | rule codes | `DUPLICATE_ACTIVE_TICKET`, `CATEGORY_CLOSED`, `QUEUE_EMPTY`, `INVALID_STATE_TRANSITION`, `RESTORE_WINDOW_CLOSED`, `DUPLICATE_FEEDBACK`, `DUPLICATE_CATEGORY`. |
+| `413` | `PAYLOAD_TOO_LARGE` | JSON body over 10 KB. |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | Unsupported body charset or `Content-Encoding`. |
+| `429` | `TOO_MANY_ATTEMPTS` | Sign-in locked for that email (`BR-17`); `Retry-After` gives the seconds left. |
+| `500` | `INTERNAL_ERROR` | Anything else; the message never contains SQL or a stack trace. |
+
+Every response also carries `Content-Security-Policy` (`default-src 'self'`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` and, in production, `Strict-Transport-Security`. Responses are gzip-compressed when the client accepts it; `/assets/*` is `Cache-Control: public, max-age=31536000, immutable` and `index.html` is `no-cache`.
+
 ### 3.3 Complete API Endpoint Contract
 
 | Method | Path | Required Auth & Roles | Request Body | Success Response | Error Status Codes & Conditions |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Public | None | `200 OK` `{"status":"ok","version":"<APP_VERSION or dev>"}` | - |
 | `GET` | `/api/ready` | Public | None | `200 OK` `{"status":"ready","db":"connected"}` | `503 Service Unavailable` if database ping fails |
-| `POST` | `/api/auth/login` | Public | `{"email","password"}` | `200 OK` `{"user":{id,email,fullName,role}}` (+ `assignedCategoryIds` for `STAFF`/`ADMIN`) + Session Cookie | `400` Missing fields, `401` Invalid credentials |
-| `POST` | `/api/auth/logout` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"status":"logged_out"}`; session row deleted, cookie cleared | `401` Unauthenticated |
+| `POST` | `/api/auth/login` | Public | `{"email","password"}` | `200 OK` `{"user":{id,email,fullName,role}}` (+ `assignedCategoryIds` for `STAFF`/`ADMIN`) + Session Cookie | `400` Missing fields or control characters, `401` Invalid credentials, `429` `TOO_MANY_ATTEMPTS` (`BR-17`) |
+| `POST` | `/api/auth/logout` | Public | None | `200 OK` `{"status":"logged_out"}`; session row deleted (if any), cookie cleared, also for an expired or unknown session | - |
 | `GET` | `/api/auth/me` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"user":{id,email,fullName,role}}` (+ `assignedCategoryIds` for `STAFF`/`ADMIN`) | `401` Unauthenticated |
 | `GET` | `/api/categories` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"categories":[...]}` (each with `waitingCount`) | `401` Unauthenticated |
 | `POST` | `/api/categories` | `ADMIN` | `{"code","name","prefix","description","estMinsPerTicket","isOpen"}` | `201 Created` `{"category":{...}}` | `400` invalid (`BR-11`), `401`, `403`, `409` `DUPLICATE_CATEGORY` |
@@ -297,7 +313,7 @@ All application errors return standard HTTP error status codes with an `error` e
 | `GET` | `/api/staff` | `ADMIN` | None | `200 OK` `{"staff":[{id,fullName,email,categoryIds}]}` | `401`, `403` |
 | `POST` | `/api/tickets` | `CUSTOMER` | `{"categoryId":1,"partySize":2,"specialRequests":"V60 Drip"}` | `201 Created` `{"ticket":{...}}` | `400` Invalid party size / length (`BR-03`), `401` Unauth, `403` `STAFF`/`ADMIN` (`BR-09`), `404` Unknown category, `409` Active ticket exists (`BR-01`), `409` Category paused (`BR-02`) |
 | `GET` | `/api/tickets/my` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"tickets":[...]}` (caller's own tickets with `aheadCount`) | `401` Unauthenticated |
-| `GET` | `/api/tickets` | `STAFF` (assigned counters), `ADMIN` | Query: `?categoryId=&status=` | `200 OK` `{"tickets":[...]}` (ordered `seq_no ASC`; without `categoryId`, `STAFF` see only assigned counters) | `400` Invalid filter, `401` Unauth, `403` `CUSTOMER` role or unassigned `categoryId` (`BR-09`) |
+| `GET` | `/api/tickets` | `STAFF` (assigned counters), `ADMIN` | Query: `?categoryId=&status=` | `200 OK` `{"tickets":[...]}` (ordered `seq_no ASC`; without `categoryId`, `STAFF` see only assigned counters) | `400` Invalid filter, `401` Unauth, `403` `CUSTOMER` role or unassigned `categoryId` (`BR-09`), `404` unknown `categoryId` for `ADMIN` |
 | `GET` | `/api/tickets/:id` | Owner `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"ticket":{...},"events":[...]}` | `401` Unauth, `403` Non-owner customer (`BR-06`), `404` Not found |
 | `POST` | `/api/tickets/:id/cancel` | Owner `CUSTOMER` (only if `WAITING`), `STAFF` (assigned counter), `ADMIN` | `{"cancelReason":"Schedule changed"}` | `200 OK` `{"ticket":{...}}` | `400` Missing reason (`BR-05`), `403` Non-owner (`BR-06`) or unassigned counter (`BR-09`), `409` Already `CALLED`/`SERVING` for a customer, or terminal (`BR-04`, `BR-06`) |
 | `POST` | `/api/categories/:id/call-next` | `STAFF` (assigned counter), `ADMIN` | `{"counterName":"Slow Bar Station 1"}` (optional) | `200 OK` `{"ticket":{...}}` (the oldest `WAITING` ticket, now `CALLED`) | `401` Unauth, `403` if `CUSTOMER` or unassigned counter (`BR-09`), `404` Unknown category, `409` `QUEUE_EMPTY` (`BR-10`) |
@@ -316,7 +332,7 @@ All application errors return standard HTTP error status codes with an `error` e
 
 Checks run in a fixed order so every endpoint refuses predictably: `401` session -> `403` role -> `403` ownership/counter scope -> `404` -> `400` body -> `409` rule. For a `CUSTOMER`, a ticket that is not theirs returns `403` whether or not it exists.
 
-Ids in paths, bodies and query strings must fit a PostgreSQL `INTEGER` (1 to 2147483647); anything else is `400 VALIDATION_ERROR` (or `404`/`403` for a path id), never a database error. An empty query value (`?categoryId=&status=`) counts as not given.
+Ids in paths and query strings are written in canonical form (`^[1-9][0-9]*$`: no sign, leading zero, exponent, hex or space) and, like body ids, must fit a PostgreSQL `INTEGER` (1 to 2147483647); anything else is `400 VALIDATION_ERROR`, never a database error. A well-formed id that does not exist is `404`, or `403` for a customer's ticket. An empty query value (`?categoryId=&status=`) counts as not given.
 
 ---
 
@@ -327,7 +343,8 @@ All authorization checks are enforced server-side inside Express middleware (`re
 | System Operation | Unauthenticated | Customer (`CUSTOMER`) | Staff (`STAFF`) | Administrator (`ADMIN`) | Backend Enforcement Mechanism |
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | `POST /api/auth/login` | Allowed | Allowed | Allowed | Allowed | Public controller |
-| `GET /api/auth/me`, `POST /api/auth/logout` | `401` | Allowed | Allowed | Allowed | `requireAuth` middleware |
+| `GET /api/auth/me` | `401` | Allowed | Allowed | Allowed | `requireAuth` middleware |
+| `POST /api/auth/logout` | Allowed (clears the cookie) | Allowed | Allowed | Allowed | Public controller |
 | `GET /api/categories` | `401` | Allowed | Allowed | Allowed | `requireAuth` middleware |
 | `POST /api/tickets` (Join Queue) | `401` | Allowed | `403 Forbidden` | `403 Forbidden` | `requireRole(['CUSTOMER'])` + `BR-01` transaction |
 | `GET /api/tickets/my` | `401` | Own tickets only | Own tickets only | Own tickets only | `req.user.id` query scoping |
@@ -355,11 +372,12 @@ All authorization checks are enforced server-side inside Express middleware (`re
 | Step | Behaviour |
 | :--- | :--- |
 | Credentials | Passwords are stored only as salted `bcrypt` hashes (cost 10). Login compares with `bcrypt.compare`; a wrong password and an unknown email return the same `401 INVALID_CREDENTIALS` message. No response, log or error contains a password or `password_hash`. |
+| Sign-in limit | `BR-17`: 5 failures for one email in 15 minutes lock it for 15 minutes (`429 TOO_MANY_ATTEMPTS`, `Retry-After`); counts are rows in `login_attempts`, cleared by a successful sign-in. |
 | Session creation | On success the server calls `req.session.regenerate()` (prevents session fixation), stores `userId` and `role`, and `connect-pg-simple` writes the row to `user_sessions`. |
 | Cookie | `connect.sid`, signed with `SESSION_SECRET`, `httpOnly`, `SameSite=Lax`, `Secure` when `NODE_ENV=production`, `maxAge` 8 hours. The SPA is served from the same origin, so no CORS is needed. |
 | Expiry | A session is valid for 8 hours from login (absolute, `rolling: false`). An expired session is treated as no session (`401`); expired rows are pruned by `connect-pg-simple`. |
 | Current user | `requireAuth` loads the user by the session's `userId` on every protected request; `GET /api/auth/me` returns `{ id, email, fullName, role }`. The role always comes from the database, never from the client. |
-| Logout | `POST /api/auth/logout` destroys the `user_sessions` row and clears the cookie; the old cookie then returns `401` on `GET /api/auth/me`. |
+| Logout | `POST /api/auth/logout` destroys the `user_sessions` row and clears the cookie; the old cookie then returns `401` on `GET /api/auth/me`. It needs no live session, so an expired or unknown cookie is cleared too (`200`). |
 
 ---
 
@@ -385,4 +403,5 @@ Test-account passwords are shared through the private course handoff, never in G
 ### 6.2 Delivery Architecture Design
 - **Local Development:** Developers run PostgreSQL 16 via Docker, run migrations/seeds using `npm run db:migrate` and `npm run db:seed` and launch the Express backend and Vite client concurrently.
 - **Packaging:** Multi-stage `Dockerfile` compiles the React frontend to static assets served by the Express server on `PORT=3000` as non-root `USER node`.
+- **Shutdown and database drops:** the pool logs and replaces a client the database drops, so the process keeps running and `/api/ready` returns `503` until PostgreSQL is back. On `SIGTERM` (Cloud Run scale-down) the server stops accepting connections, lets open requests finish, then closes the pool; it exits after 9 s at most.
 - **Cloud Run Deployment:** Designed for serverless deployment on Google Cloud Run connected to Google Cloud SQL PostgreSQL 16 via Cloud SQL Auth Proxy Unix socket, with runtime secrets injected from Google Secret Manager.
