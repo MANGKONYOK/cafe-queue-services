@@ -21,7 +21,7 @@ export function makeTestApp(databaseUrl = process.env.DATABASE_URL!) {
 
 /** Each suite starts from an empty, freshly seeded database. */
 export async function resetAndSeed(pool: Pool) {
-  await pool.query("TRUNCATE users, user_sessions, service_categories RESTART IDENTITY CASCADE");
+  await pool.query("TRUNCATE users, user_sessions, login_attempts, service_categories RESTART IDENTITY CASCADE");
   await seed(pool, passwords);
 }
 

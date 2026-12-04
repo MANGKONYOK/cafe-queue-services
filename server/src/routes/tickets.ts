@@ -2,9 +2,9 @@ import { Router, type Request } from "express";
 import { z } from "zod";
 import type { Pool } from "../db/pool.js";
 import { ACTIVE_STATUSES, CUSTOMER_CANCEL_FROM, STATUSES, TRANSITIONS, type TicketStatus } from "../domain/tickets.js";
-import { asyncHandler, forbidden } from "../errors.js";
+import { asyncHandler, forbidden, notFound } from "../errors.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
-import { assignedCategoryIds, canOperate, loadTicketFor } from "../services/access.js";
+import { assignedCategoryIds, canOperate, categoryExists, loadTicketFor } from "../services/access.js";
 import { listEvents } from "../services/audit.js";
 import { joinQueue, restoreTicket, transition } from "../services/lifecycle.js";
 import { sweepMissed } from "../services/missed.js";
@@ -67,6 +67,7 @@ export function ticketsRouter(pool: Pool) {
       let categoryIds: number[];
       if (q.categoryId !== undefined) {
         if (!(await canOperate(pool, user, q.categoryId))) throw forbidden();
+        if (!(await categoryExists(pool, q.categoryId))) throw notFound();
         categoryIds = [q.categoryId];
       } else {
         categoryIds = (await assignedCategoryIds(pool, user)) ?? [];
