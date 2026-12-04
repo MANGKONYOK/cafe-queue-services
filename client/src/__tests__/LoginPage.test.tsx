@@ -1,9 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
+import { boom, renderAt } from "./fakeApi";
 
 type Reply = { status: number; body: unknown };
 
@@ -18,16 +16,6 @@ function mockApi(routes: Record<string, Reply[]>) {
 }
 
 const unauth = { status: 401, body: { error: { code: "UNAUTHORIZED", message: "Authentication required.", details: {} } } };
-const boom = { id: 4, email: "boom@omkoi.coffee", fullName: "Boom", role: "CUSTOMER" };
-
-const renderAt = (path: string) =>
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
 
 describe("Login page and route guard (F-01 UI)", () => {
   it("redirects a signed-out visitor from /queue to the sign-in form", async () => {

@@ -1,7 +1,7 @@
 import type { Pool } from "../db/pool.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { assignedCategoryIds } from "./access.js";
-import { sweepMissed } from "./tickets.js";
+import { sweepMissed } from "./missed.js";
 
 export interface AnalyticsRange {
   from: string | null;
@@ -77,10 +77,7 @@ const toMetrics = (r: Record<string, any>): AnalyticsMetrics => ({
   ratingCount: r.rating_count,
 });
 
-/**
- * FR-10 / BR-09 (F-08): counter-scoped operational analytics over PostgreSQL records.
- * Sweeps overdue CALLED/MISSED tickets first so activeCount reflects live queue state.
- */
+// FR-10 / BR-09 (F-08): counter-scoped metrics; the sweep runs first so activeCount reflects the live queue.
 export async function getAnalyticsSummary(pool: Pool, user: AuthUser, range: AnalyticsRange) {
   await sweepMissed(pool);
   const categoryIds = (await assignedCategoryIds(pool, user)) ?? [];

@@ -1,7 +1,12 @@
-import type { ReactNode } from "react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth";
+
+const links = (admin: boolean) => [
+  ["/staff", "Console"],
+  ...(admin ? [["/admin", "Counters"]] : []),
+  ["/analytics", "Analytics"],
+];
 
 export function AppShell({ title, children }: { title: string; children: ReactNode }) {
   const { user, logout } = useAuth();
@@ -18,17 +23,7 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
           <div className="flex flex-wrap items-center gap-3 text-sm">
             {(user?.role === "STAFF" || user?.role === "ADMIN") && (
               <nav aria-label={user.role === "ADMIN" ? "Admin" : "Staff"} className="flex gap-1">
-                {(user.role === "ADMIN"
-                  ? [
-                      ["/staff", "Console"],
-                      ["/admin", "Counters"],
-                      ["/analytics", "Analytics"],
-                    ]
-                  : [
-                      ["/staff", "Console"],
-                      ["/analytics", "Analytics"],
-                    ]
-                ).map(([to, label]) => (
+                {links(user.role === "ADMIN").map(([to, label]) => (
                   <NavLink
                     key={to}
                     to={to}

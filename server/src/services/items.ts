@@ -1,13 +1,11 @@
 import type pg from "pg";
-import type { Pool } from "../db/pool.js";
+import type { Db, Pool } from "../db/pool.js";
 import { withTx } from "../db/tx.js";
 import type { TicketStatus } from "../domain/tickets.js";
 import { AppError, notFound } from "../errors.js";
 
-type Db = Pool | pg.PoolClient;
-
 /** BR-13 (F-05): who may change a ticket's items in which status. Terminal and MISSED tickets are locked for everyone. */
-export const ITEM_EDIT_STATUSES: Record<"CUSTOMER" | "STAFF" | "ADMIN", TicketStatus[]> = {
+const ITEM_EDIT_STATUSES: Record<"CUSTOMER" | "STAFF" | "ADMIN", TicketStatus[]> = {
   CUSTOMER: ["WAITING", "CALLED"],
   STAFF: ["WAITING", "CALLED", "SERVING"],
   ADMIN: ["WAITING", "CALLED", "SERVING"],
@@ -64,11 +62,7 @@ async function lockEditable(c: pg.PoolClient, ticketId: number, role: keyof type
   return cur.rows[0] as { status: TicketStatus; category_id: number };
 }
 
-/**
- * BR-13: attach one menu item. The ticket row is locked first, so a status change (for example Start serving)
- * cannot slip in between the check and the insert. Check order: 404 unknown item, 400 other counter or
- * unavailable, 409 status lock.
- */
+// BR-13: the ticket row is locked first, so Start serving cannot slip in; order is 404 item, 400 counter or unavailable, 409 lock.
 export async function addItem(
   pool: Pool,
   user: { id: number; role: keyof typeof ITEM_EDIT_STATUSES },

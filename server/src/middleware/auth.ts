@@ -37,10 +37,7 @@ export const toAuthUser = (r: { id: number; email: string; full_name: string; ro
 const destroy = (req: Request) =>
   new Promise<void>((resolve) => (req.session ? req.session.destroy(() => resolve()) : resolve()));
 
-/**
- * 401 unless the request carries a live session. The user and role are always loaded
- * from the database, never taken from the client.
- */
+/** 401 unless the session is live; the user and role always come from the database, never from the client. */
 export function requireAuth(pool: Pool): RequestHandler {
   return asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
     const { userId, loginAt } = req.session ?? {};

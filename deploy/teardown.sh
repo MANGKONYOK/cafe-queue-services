@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ==============================================================================
-# Omkoi Station - Google Cloud Run & Cloud SQL Script
-# ==============================================================================
-# Deletes resources provisioned by deploy/deploy.sh to stop GCP billing after
-# final course grading is complete.
-# ==============================================================================
+# Deletes what deploy/deploy.sh created, to stop GCP billing after grading.
 
 DRY_RUN="${DRY_RUN:-0}"
 REGION="${REGION:-asia-southeast1}"

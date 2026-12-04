@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, type MenuItem, type Ticket, type TicketItem, type TicketStatus } from "../api";
+import { api } from "../api";
+import type { MenuItem, Ticket, TicketItem, TicketStatus } from "../types";
+import { itemCountLabel } from "./Pill";
 
 type Items = { items: TicketItem[]; totalItems: number; totalPriceThb: number };
 
@@ -8,8 +10,6 @@ const EDITABLE: Record<"customer" | "staff", TicketStatus[]> = {
   customer: ["WAITING", "CALLED"],
   staff: ["WAITING", "CALLED", "SERVING"],
 };
-
-export const itemCountLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 
 /** F-05: expandable list of the ticket's items with totals, and an add/remove form while the status allows it. */
 export function OrderItems({ ticket, viewer, onChanged }: { ticket: Ticket; viewer: "customer" | "staff"; onChanged?: () => void }) {

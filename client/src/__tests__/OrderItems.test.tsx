@@ -1,14 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
-import { categories, fakeApi, ticket } from "./fakeApi";
+import { barista, boom, categories, fakeApi, renderAt, ticket } from "./fakeApi";
 
 /** TEST-29 (F-05, AC-21): the Order items panel on a ticket card. */
-const boom = { id: 4, email: "boom@omkoi.coffee", fullName: "Boom", role: "CUSTOMER" };
-const barista = { id: 2, email: "barista@omkoi.coffee", fullName: "Khun Noble", role: "STAFF", assignedCategoryIds: [1, 2] };
 const menu = [
   { id: 1, categoryId: 1, code: "SB_DOI_MON_CHONG", name: "Doi Mon Chong Mist", description: null, priceThb: 220, isAvailable: true },
   { id: 2, categoryId: 1, code: "SB_MAE_TUEN_GESHA", name: "Mae Tuen V60 Gesha", description: null, priceThb: 190, isAvailable: true },
@@ -20,15 +15,6 @@ const line = (over: Record<string, unknown> = {}) => ({
 const totals = (items: ReturnType<typeof line>[]) => ({
   items, totalItems: items.reduce((n, i) => n + i.quantity, 0), totalPriceThb: items.reduce((n, i) => n + i.quantity * i.priceThb, 0),
 });
-
-const renderAt = (path: string) =>
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
 
 describe("TEST-29 / AC-21: customer order items (component, mocked API)", () => {
   it("adds an item with quantity and note, shows totals and the badge, then removes it", async () => {

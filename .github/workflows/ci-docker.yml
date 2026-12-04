@@ -1,6 +1,4 @@
-# CI & Docker Build quality gate (Lab 5 - R-05, C-01)
-# Runs on every Pull Request to staging/main and can be called via workflow_call
-# by deploy.yml so deployments only proceed after all checks pass.
+# PR quality gate (R-05, C-01); deploy.yml also calls it, so a deploy runs only after every check passes.
 
 name: CI & Docker Build
 

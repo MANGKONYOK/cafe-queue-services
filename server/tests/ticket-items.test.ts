@@ -1,11 +1,8 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { categoryId, loginAs, makeTestApp, passwords, resetAndSeed } from "./helpers.js";
+import { categoryId, join, makeTestApp, passwords, resetAndSeed, signInAs } from "./helpers.js";
 
-/**
- * F-05 (Sprint 2): menu directory and ticket itemization (FR-09, BR-13).
- * Contract: docs/sprints/sprint-2/f05-ticket-itemization.md, TEST-26 to TEST-28.
- */
+/** F-05 (FR-09, BR-13): TEST-26 to TEST-28; contract docs/sprints/sprint-2/f05-ticket-itemization.md. */
 const { app, pool } = makeTestApp();
 let SB: number, EB: number, DL: number;
 
@@ -15,9 +12,7 @@ beforeEach(async () => {
 });
 afterAll(() => pool.end());
 
-const as = (email: string, kind: keyof typeof passwords) => loginAs(app, email, passwords[kind]).then((r) => r.agent);
-const join = async (agent: request.Agent, category: number) =>
-  (await agent.post("/api/tickets").send({ categoryId: category, partySize: 2 })).body.ticket;
+const as = signInAs(app);
 const menuId = async (code: string) => (await pool.query("SELECT id FROM menu_items WHERE code = $1", [code])).rows[0].id as number;
 const itemRows = async (ticketId: number) =>
   (await pool.query("SELECT * FROM ticket_items WHERE ticket_id = $1 ORDER BY id", [ticketId])).rows;

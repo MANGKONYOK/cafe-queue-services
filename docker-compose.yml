@@ -1,7 +1,4 @@
-# Local PostgreSQL 16 + unified Omkoi Station container stack (Lab 5, R-01 / C-03).
-# Fill in server/.env (or root .env) from .env.example before running (never committed):
-#   npm run db:up                  -> starts PostgreSQL only (local dev & tests)
-#   docker compose up --build -d   -> builds & starts db + migrate + app on http://localhost:3000
+# Local stack (R-01, C-03): `npm run db:up` starts PostgreSQL only; `npm run stack:up` adds migrate and app on :3000.
 services:
   db:
     image: postgres:16-alpine
@@ -54,8 +51,7 @@ services:
       - path: server/.env
         required: false
     environment:
-      # Local Compose runs over plain HTTP on localhost:3000, so keep NODE_ENV=development
-      # for non-Secure local cookies; the Dockerfile defaults to NODE_ENV=production for Cloud Run.
+      # Plain HTTP on localhost needs non-Secure cookies; the image defaults to production for Cloud Run.
       NODE_ENV: development
       PORT: 3000
       COMPOSE_DB_HOST: db

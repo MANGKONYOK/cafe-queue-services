@@ -1,25 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
-import { categories, fakeApi, ticket } from "./fakeApi";
+import { barista, boom, categories, fakeApi, renderAt, ticket } from "./fakeApi";
 
 /** TEST-36 (F-07, AC-28): rating form on a completed ticket and the read-only rating afterwards. */
-const boom = { id: 4, email: "boom@omkoi.coffee", fullName: "Boom", role: "CUSTOMER" };
-const barista = { id: 2, email: "barista@omkoi.coffee", fullName: "Khun Noble", role: "STAFF", assignedCategoryIds: [1, 2] };
 const done = (over: Record<string, unknown> = {}) =>
   ticket({ status: "COMPLETED", aheadCount: null, estWaitMins: null, completionSummary: "Served V60", feedback: null, ...over });
-
-const renderAt = (path: string) =>
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
 
 describe("TEST-36 / AC-28: customer rating (component, mocked API)", () => {
   it("submits 5 stars with a note and then shows the rating read-only", async () => {

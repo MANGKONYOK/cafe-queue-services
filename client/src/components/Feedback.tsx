@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { api, type TicketFeedback } from "../api";
+import { api } from "../api";
+import type { TicketFeedback } from "../types";
 
 const STARS = [1, 2, 3, 4, 5];
 

@@ -1,5 +1,4 @@
-// Prepares the test database for the Playwright journey (TEST-19): migrate, empty, seed.
-// Run by e2e/playwright.config.ts before it starts the server; not a Vitest suite.
+// TEST-19 setup, run by e2e/playwright.config.ts (not a Vitest suite): migrate, empty and seed the test database.
 import { createPool } from "../src/db/pool.js";
 import { seed, seedPasswordsFromEnv } from "../src/db/seed.js";
 import migrate from "./global-setup.js";

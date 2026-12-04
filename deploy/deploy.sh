@@ -1,17 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ==============================================================================
-# Omkoi Station (cafe-queue-services) - Idempotent Google Cloud Run Deployment
-# ==============================================================================
-# Usage:
-#   ./deploy/deploy.sh [--demo]
-#
-# Environment Variables (Optional):
-#   PROJECT_ID   GCP Project ID (defaults to active gcloud config project)
-#   REGION       GCP Region (default: asia-southeast1)
-#   DRY_RUN      Set DRY_RUN=1 to print gcloud commands without executing
-# ==============================================================================
+# First, idempotent Cloud Run deploy: ./deploy/deploy.sh [--demo]; env PROJECT_ID, REGION, DRY_RUN=1 (docs/labs/lab-05/deployment.md 4.1).
 
 DRY_RUN="${DRY_RUN:-0}"
 REGION="${REGION:-asia-southeast1}"
@@ -58,9 +48,7 @@ else
   fi
 fi
 
-# ------------------------------------------------------------------------------
-# Omkoi Station Resource Names (must match deploy/release.sh, teardown.sh, deploy.yml)
-# ------------------------------------------------------------------------------
+# Resource names: must match deploy/release.sh, teardown.sh and deploy.yml
 REPO_NAME="omkoi-queue"
 SQL_INSTANCE="omkoi-queue-db"
 DB_NAME="omkoi_queue"

@@ -1,23 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
-import { categories, fakeApi, ticket } from "./fakeApi";
+import { barista, boom, categories, fakeApi, renderAt, ticket } from "./fakeApi";
 
 /** TEST-33 (F-06, AC-25, AC-26): Recall guest with its badge, and the Audit History list. */
-const boom = { id: 4, email: "boom@omkoi.coffee", fullName: "Boom", role: "CUSTOMER" };
-const barista = { id: 2, email: "barista@omkoi.coffee", fullName: "Khun Noble", role: "STAFF", assignedCategoryIds: [1, 2] };
-
-const renderAt = (path: string) =>
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
 
 const event = (id: number, fromStatus: string | null, toStatus: string, actorName: string, actorRole: string, note: string | null = null) => ({
   id, ticketId: 10, fromStatus, toStatus, note, actorId: actorRole === "STAFF" ? 2 : 4, actorName, actorRole, createdAt: "2026-11-29T08:00:00Z",

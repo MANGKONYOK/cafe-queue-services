@@ -2,29 +2,19 @@ import { Router } from "express";
 import { z } from "zod";
 import type { Pool } from "../db/pool.js";
 import { withTx } from "../db/tx.js";
-import { AppError, PG_INT_MAX, asyncHandler, forbidden, notFound, parseId, validationError, zodFields } from "../errors.js";
+import { asyncHandler, duplicateCategory, forbidden, notFound, validationError } from "../errors.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { canOperate } from "../services/access.js";
-import { callNext, findTicket, toTicket } from "../services/tickets.js";
+import { callNext } from "../services/lifecycle.js";
+import { ticketById } from "../services/tickets.js";
+import { PG_INT_MAX, optionalText, parse, parseId, requiredText } from "../validation.js";
 
-const callNextBody = z.object({
-  counterName: z
-    .string()
-    .trim()
-    .max(50, "counterName must be at most 50 characters.")
-    .nullish()
-    .transform((v) => (v ? v : null)),
-});
+const callNextBody = z.object({ counterName: optionalText("counterName", 50) });
 
 // F-04 / BR-11: counter fields and their limits.
 const fields = {
-  name: z.string({ error: "name is required." }).trim().min(3, "name must be 3-120 characters.").max(120, "name must be 3-120 characters."),
-  description: z
-    .string()
-    .trim()
-    .max(500, "description must be at most 500 characters.")
-    .nullish()
-    .transform((v) => (v ? v : null)),
+  name: requiredText("name", 3, 120),
+  description: optionalText("description", 500),
   estMinsPerTicket: z.number({ error: "estMinsPerTicket must be an integer from 1 to 240." }).int().min(1).max(240),
   isOpen: z.boolean({ error: "isOpen must be true or false." }),
 };
@@ -38,7 +28,7 @@ const createBody = z.object({
   isOpen: fields.isOpen.default(true),
 });
 const patchBody = z
-  .object({ name: fields.name, description: fields.description, estMinsPerTicket: fields.estMinsPerTicket, isOpen: fields.isOpen })
+  .object(fields)
   .partial()
   .strict()
   .refine((b) => Object.keys(b).length > 0, {
@@ -50,8 +40,6 @@ const staffBody = z.object({
     .array(z.number().int().positive().max(PG_INT_MAX), { error: "staffIds must be an array of staff ids." })
     .refine((ids) => new Set(ids).size === ids.length, "staffIds must not repeat."),
 });
-
-const duplicateCategory = () => new AppError(409, "DUPLICATE_CATEGORY", "A counter with this code or prefix already exists.");
 
 const SELECT_CATEGORY = `
   SELECT c.id, c.code, c.name, c.prefix, c.description, c.est_mins_per_ticket, c.is_open,
@@ -68,14 +56,6 @@ const toCategory = (r: Record<string, any>) => ({
   isOpen: r.is_open,
   waitingCount: r.waiting_count,
 });
-
-const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
-  const r = schema.safeParse(value ?? {});
-  if (!r.success) throw validationError(zodFields(r.error.issues));
-  return r.data;
-};
-
-const categoryIdParam = parseId;
 
 const PATCH_COLUMNS: Record<string, string> = {
   name: "name",
@@ -126,7 +106,7 @@ export function categoriesRouter(pool: Pool) {
     requireAuth(pool),
     requireRole("ADMIN"),
     asyncHandler(async (req, res) => {
-      const id = categoryIdParam(req.params.id);
+      const id = parseId(req.params.id);
       if (!(await findCategory(id))) throw notFound();
       const body = req.body ?? {};
       for (const fixed of ["code", "prefix"]) {
@@ -147,7 +127,7 @@ export function categoriesRouter(pool: Pool) {
     requireAuth(pool),
     requireRole("ADMIN"),
     asyncHandler(async (req, res) => {
-      const id = categoryIdParam(req.params.id);
+      const id = parseId(req.params.id);
       if (!(await findCategory(id))) throw notFound();
       const { staffIds } = parse(staffBody, req.body);
       if (staffIds.length) {
@@ -171,14 +151,13 @@ export function categoriesRouter(pool: Pool) {
     requireRole("STAFF", "ADMIN"),
     asyncHandler(async (req, res) => {
       const user = req.user!;
-      const id = categoryIdParam(req.params.id);
+      const id = parseId(req.params.id);
       if (!id) throw user.role === "ADMIN" ? notFound() : forbidden();
       if (!(await canOperate(pool, user, id))) throw forbidden(); // staff on an unassigned (or unknown) counter
       if (!(await findCategory(id))) throw notFound();
-      const parsed = callNextBody.safeParse(req.body ?? {});
-      if (!parsed.success) throw validationError(zodFields(parsed.error.issues));
-      const ticketId = await callNext(pool, user.id, id, parsed.data.counterName);
-      res.json({ ticket: toTicket((await findTicket(pool, ticketId))!) });
+      const { counterName } = parse(callNextBody, req.body);
+      const ticketId = await callNext(pool, user.id, id, counterName);
+      res.json({ ticket: await ticketById(pool, ticketId) });
     }),
   );
 

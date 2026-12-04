@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Omkoi Station - release.sh (used by .github/workflows/deploy.yml)
-# ==============================================================================
-# Normal release - resolve @sha256 digest - run migration job - update service.
-# Rollback - resolve @sha256 digest - update service (NO migration/seed).
-# ==============================================================================
+# Used by deploy.yml: release = digest, migrate job, update service; rollback = digest, update service (no migrate or seed).
 set -euo pipefail
 
 : "${PROJECT_ID:?Required}" "${REGION:?Required}" "${IMAGE_TAG:?Required}"
