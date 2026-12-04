@@ -4,6 +4,7 @@ import express from "express";
 import type { Config } from "./config.js";
 import type { Pool } from "./db/pool.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
+import { analyticsRouter } from "./routes/analytics.js";
 import { authRouter } from "./routes/auth.js";
 import { categoriesRouter } from "./routes/categories.js";
 import { healthRouter } from "./routes/health.js";
@@ -32,6 +33,7 @@ export function createApp({ config, pool, clientDist }: AppOptions) {
   app.use("/api/tickets", ticketsRouter(pool));
   app.use("/api/staff", staffRouter(pool));
   app.use("/api/menu", menuRouter(pool));
+  app.use("/api/analytics", analyticsRouter(pool));
   app.use("/api", notFoundHandler);
 
   if (clientDist && fs.existsSync(path.join(clientDist, "index.html"))) {
