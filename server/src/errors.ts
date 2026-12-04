@@ -30,7 +30,7 @@ export const restoreWindowClosed = () =>
 export const duplicateFeedback = () => new AppError(409, "DUPLICATE_FEEDBACK", "This ticket has already been rated.");
 export const tooManyAttempts = (retryAfterSeconds: number) =>
   new AppError(429, "TOO_MANY_ATTEMPTS", "Too many failed sign-ins. Try again in 15 minutes.", { retryAfterSeconds });
-export const duplicateCategory = () => new AppError(409, "DUPLICATE_CATEGORY", "A counter with this code or prefix already exists.");
+export const duplicateCategory = () => new AppError(409, "DUPLICATE_CATEGORY", "A counter with this code, prefix or name already exists.");
 
 /** Express 4 does not catch rejected promises; route them to the error handler. */
 export const asyncHandler =

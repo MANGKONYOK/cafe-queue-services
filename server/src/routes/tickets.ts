@@ -5,11 +5,11 @@ import { ACTIVE_STATUSES, CUSTOMER_CANCEL_FROM, STATUSES, TRANSITIONS, type Tick
 import { asyncHandler, forbidden, notFound } from "../errors.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { assignedCategoryIds, canOperate, categoryExists, loadTicketFor } from "../services/access.js";
-import { listEvents } from "../services/audit.js";
+import { eventsFor, listEvents } from "../services/audit.js";
 import { joinQueue, restoreTicket, transition } from "../services/lifecycle.js";
 import { sweepMissed } from "../services/missed.js";
-import { listTickets, ticketById, toTicket } from "../services/tickets.js";
-import { idField, idQuery, optionalText, parse, requiredText } from "../validation.js";
+import { MAX_PAGE, listTickets, ticketById, ticketFor, toTicket } from "../services/tickets.js";
+import { cursorQuery, idField, idQuery, limitQuery, optionalText, parse, requiredText } from "../validation.js";
 import { addTicketDetailRoutes } from "./ticket-details.js";
 
 const joinBody = z.object({
@@ -24,7 +24,10 @@ const noShowBody = z.object({ noShowNote: requiredText("noShowNote", 3, 200) });
 const listQuery = z.object({
   categoryId: idQuery("categoryId"),
   status: z.preprocess((v) => (v === "" ? undefined : v), z.enum([...STATUSES, "ACTIVE"]).optional()),
+  limit: limitQuery(MAX_PAGE),
+  cursor: cursorQuery(2),
 });
+const myQuery = z.object({ limit: limitQuery(MAX_PAGE), cursor: cursorQuery(1) });
 
 export function ticketsRouter(pool: Pool) {
   const router = Router();
@@ -45,15 +48,17 @@ export function ticketsRouter(pool: Pool) {
     requireRole("CUSTOMER"),
     asyncHandler(async (req, res) => {
       const id = await joinQueue(pool, req.user!.id, parse(joinBody, req.body));
-      res.status(201).json({ ticket: await ticketById(pool, id) });
+      res.status(201).json({ ticket: ticketFor(req.user!, await ticketById(pool, id)) });
     }),
   );
 
-  // FR-04: the caller's own tickets, newest first.
+  // FR-04: the caller's own tickets, newest first, a page at a time (I-11).
   router.get(
     "/my",
     asyncHandler(async (req, res) => {
-      res.json({ tickets: await listTickets(pool, { customerId: req.user!.id }) });
+      const { limit, cursor } = parse(myQuery, req.query);
+      const page = await listTickets(pool, { customerId: req.user!.id }, { limit, cursor });
+      res.json({ tickets: page.tickets.map((t) => ticketFor(req.user!, t)), nextCursor: page.nextCursor });
     }),
   );
 
@@ -73,7 +78,7 @@ export function ticketsRouter(pool: Pool) {
         categoryIds = (await assignedCategoryIds(pool, user)) ?? [];
       }
       const statuses: TicketStatus[] | undefined = q.status === "ACTIVE" ? ACTIVE_STATUSES : q.status ? [q.status] : undefined;
-      res.json({ tickets: await listTickets(pool, { categoryIds, statuses }) });
+      res.json(await listTickets(pool, { categoryIds, statuses }, { limit: q.limit, cursor: q.cursor }));
     }),
   );
 
@@ -81,7 +86,7 @@ export function ticketsRouter(pool: Pool) {
     "/:id",
     asyncHandler(async (req, res) => {
       const ticket = await load(req);
-      res.json({ ticket: toTicket(ticket), events: await listEvents(pool, ticket.id) });
+      res.json({ ticket: ticketFor(req.user!, toTicket(ticket)), events: eventsFor(req.user!, await listEvents(pool, ticket.id)) });
     }),
   );
 
@@ -93,7 +98,7 @@ export function ticketsRouter(pool: Pool) {
       const { cancelReason } = parse(cancelBody, req.body);
       const from = req.user!.role === "CUSTOMER" ? CUSTOMER_CANCEL_FROM : TRANSITIONS.cancel.from;
       await transition(pool, req.user!.id, ticket.id, from, "CANCELLED", cancelReason);
-      res.json({ ticket: await ticketById(pool, ticket.id) });
+      res.json({ ticket: ticketFor(req.user!, await ticketById(pool, ticket.id)) });
     }),
   );
 

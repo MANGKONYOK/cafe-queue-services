@@ -63,17 +63,24 @@ export async function joinQueue(
   });
 }
 
-// BR-10: overdue calls are swept first; SKIP LOCKED lets parallel calls take different tickets.
+/** A locked row that changed while we waited drops out of `LIMIT 1`; looking again sees the new state. */
+const PICK_ATTEMPTS = 3;
+
+// BR-10 (I-10): the counter lock makes calls on one counter take turns; the ticket lock waits, so the oldest is never skipped.
 export async function callNext(pool: Pool, staffId: number, categoryId: number, counterName: string | null): Promise<number> {
   return withTx(pool, async (c) => {
+    await c.query("SELECT 1 FROM service_categories WHERE id = $1 FOR NO KEY UPDATE", [categoryId]);
     await sweepMissed(c);
-    const next = await c.query(
-      `SELECT id FROM queue_tickets WHERE category_id = $1 AND status = 'WAITING'
-       ORDER BY ${CALL_ORDER} LIMIT 1 FOR UPDATE SKIP LOCKED`,
-      [categoryId],
-    );
-    if (!next.rowCount) throw queueEmpty();
-    const id = next.rows[0].id as number;
+    let id: number | undefined;
+    for (let attempt = 0; attempt < PICK_ATTEMPTS && id === undefined; attempt++) {
+      const next = await c.query(
+        `SELECT id FROM queue_tickets WHERE category_id = $1 AND status = 'WAITING'
+         ORDER BY ${CALL_ORDER} LIMIT 1 FOR UPDATE`,
+        [categoryId],
+      );
+      id = next.rows[0]?.id;
+    }
+    if (id === undefined) throw queueEmpty();
     await c.query(
       `UPDATE queue_tickets SET status = 'CALLED', called_at = CURRENT_TIMESTAMP, counter_name = $2, assigned_staff_id = $3
        WHERE id = $1 AND status = 'WAITING'`,
@@ -101,6 +108,7 @@ export async function transition(
     const sets = ["status = $2", `${STAMP_COLUMN[to]} = CURRENT_TIMESTAMP`];
     const params: unknown[] = [ticketId, to];
     if (NOTE_COLUMN[to]) sets.push(`${NOTE_COLUMN[to]} = $${params.push(note)}`);
+    if (to === "SERVING") sets.push(`assigned_staff_id = $${params.push(actorId)}`); // I-15: who serves, not who called
     await c.query(`UPDATE queue_tickets SET ${sets.join(", ")} WHERE id = $1`, params);
     await logEvent(c, ticketId, actorId, from, to, note);
   });
