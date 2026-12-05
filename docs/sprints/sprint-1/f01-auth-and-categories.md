@@ -16,7 +16,7 @@ Feature `F-01` establishes the foundational security, identity and service disco
 2. The client submits `POST /api/auth/login`.
 3. The server queries the `users` table, verifies the submitted password against the stored salted `bcrypt` hash, regenerates the session (`req.session.regenerate()`), issues an `httpOnly`, `SameSite=Lax` session cookie signed by `SESSION_SECRET` (`Secure` in production, `maxAge` 8 hours) and saves session data to PostgreSQL (`user_sessions`).
 4. On subsequent page loads, the frontend calls `GET /api/auth/me` with `credentials: 'include'`. The server validates the session and returns `{ id, email, fullName, role }`.
-5. When the user logs out, `POST /api/auth/logout` destroys the session in PostgreSQL and clears the browser cookie; the old cookie then returns `401`.
+5. When the user logs out, `POST /api/auth/logout` destroys the session in PostgreSQL and clears the browser cookie; the old cookie then returns `401`. Logout needs no live session: an expired or unknown cookie is cleared too and the answer is `200` (issue #45, `I-18`).
 6. A session older than 8 hours is treated as no session (`401`), and the client redirects to `/login`.
 
 ### 1.2 Service Counter Directory Workflow
@@ -102,7 +102,8 @@ Feature `F-01` establishes the foundational security, identity and service disco
 | Operation | Public | `CUSTOMER` | `STAFF` | `ADMIN` |
 | :--- | :---: | :---: | :---: | :---: |
 | `POST /api/auth/login`, `GET /api/health`, `GET /api/ready` | Allowed | Allowed | Allowed | Allowed |
-| `GET /api/auth/me`, `POST /api/auth/logout`, `GET /api/categories` | `401` | Allowed | Allowed | Allowed |
+| `POST /api/auth/logout` | `200` (clears the cookie) | Allowed | Allowed | Allowed |
+| `GET /api/auth/me`, `GET /api/categories` | `401` | Allowed | Allowed | Allowed |
 
 ## 6. UI Specification
 - **`/login`:** email and password fields, **Sign in** button disabled while pending, `401` banner "Invalid email or password.", field errors on empty submit. After success, `CUSTOMER` goes to `/queue` and `STAFF`/`ADMIN` to `/staff`.

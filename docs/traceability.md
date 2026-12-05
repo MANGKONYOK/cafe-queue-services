@@ -133,6 +133,8 @@ From the team test pass on `3ac1ed9`. Each fix had a failing test first, then th
 | `I-21` | Low | Playwright not in CI; npm not in Dependabot; `npm audit` advisories | issue #48 (this change) | issue #48 | Passed: TEST-64; CI job `test-and-docker`; `npm audit` 0 |
 | `I-22` | Low | Documentation does not match the code | issue #48 (this change) | issue #48 | Passed: document review (`grep` checks) |
 
+**Known limitations released with `v3.0.0`:** `I-13`: `aheadCount` and `estWaitMins` count `WAITING` tickets only, not guests being called or served, and there is no limit on how often a counter calls (decisions D-6, D-12). `npm audit` reports no open advisory in `server/`, `client/` or `e2e/` on `688bd8e`.
+
 ---
 
 ## 6. Sprint 2 and Sprint 3 Completion Status (updated 5 Dec 2026, `staging` `df3037d`)
