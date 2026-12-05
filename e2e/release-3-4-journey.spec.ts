@@ -40,14 +40,14 @@ test("TEST-64 / I-21, F-05 to F-08, BR-15, BR-16: items, recall, missed and rest
   await row.getByRole("button", { name: "Recall guest" }).click();
   await expect(row).toContainText("Recalled 1x");
   await page.reload();
-  await expect(card.getByRole("status")).toContainText("Recalled 1x - please proceed to the counter");
+  await expect(card.getByRole("status")).toContainText("Recalled 1x · go to the counter");
   await expectNoHorizontalScroll(desk);
   await shot(desk, info, "r34-2-recalled");
 
   // BR-15 / BR-16: the guest misses the call, then staff restores them to the front of the line.
   await expect(async () => {
     await page.reload();
-    await expect(card.getByRole("status")).toContainText("You missed your call", { timeout: 1_000 });
+    await expect(card.getByRole("status")).toContainText(`Missed · show ${code} at the counter`, { timeout: 1_000 });
   }).toPass({ timeout: 90_000, intervals: [5_000] });
   await desk.reload();
   await desk.getByRole("tab", { name: new RegExp(`^${prefix} `) }).click();

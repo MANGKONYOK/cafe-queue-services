@@ -135,7 +135,7 @@ Unauthenticated requests receive `401`.
   - When `recallCount > 0`, show a badge (e.g., `Recalled 2x`) and formatted `lastRecalledAt` timestamp.
   - Add an expandable **Audit History** drawer on each ticket card fetching `GET /api/tickets/:id/events` and displaying `fromStatus -> toStatus`, actor name/role, note, and timestamp.
 - **Customer Queue Portal (`/queue`):**
-  - When `recallCount > 0` on an active `CALLED` ticket, highlight a subtle notice (`Recalled Nx — please proceed to counter`).
+  - When `recallCount > 0` on an active `CALLED` ticket, highlight a subtle notice (`Recalled Nx · go to the counter`, wording from issue #49).
   - Add an expandable **Audit History** toggle on active and earlier tickets calling `GET /api/tickets/:id/events`.
 - **States:** Loading indicator while fetching events, button disabled while recall is pending, `409`/`400` banner messages, responsive at `375px`, `768px`, and `1280px` (`NFR-05`).
 

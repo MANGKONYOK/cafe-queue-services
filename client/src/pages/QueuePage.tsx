@@ -65,9 +65,9 @@ export function QueuePage() {
                 {categories.map((c) => (
                   <CategoryCard key={c.id} category={c}>
                     {!c.isOpen ? (
-                      <p className="text-sm text-walnut/60">Paused - not taking new guests right now.</p>
+                      <p className="text-sm text-walnut/60">Closed to new guests</p>
                     ) : activeIn(c.id) ? (
-                      <p className="text-sm font-medium text-pine">You're in this queue.</p>
+                      <p className="text-sm font-medium text-pine">In queue</p>
                     ) : (
                       <JoinForm
                         category={c}

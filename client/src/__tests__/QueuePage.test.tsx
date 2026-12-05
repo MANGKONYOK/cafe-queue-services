@@ -40,7 +40,7 @@ describe("TEST-13 / AC-04, NFR-05: customer queue portal (component, mocked API)
     expect(within(card).getByText("WAITING")).toBeInTheDocument();
     expect(within(card).getByText(/0 ahead/)).toBeInTheDocument();
     expect(joined).toEqual({ categoryId: 1, partySize: 3, specialRequests: null });
-    expect(screen.getByText("You're in this queue.")).toBeInTheDocument();
+    expect(screen.getByText("In queue")).toBeInTheDocument();
   });
 
   it("disables joining a paused counter and shows the server's 409 message in a banner", async () => {
@@ -56,7 +56,7 @@ describe("TEST-13 / AC-04, NFR-05: customer queue portal (component, mocked API)
     renderQueue();
     const roastery = (await screen.findByText(categories[3].name)).closest("article")!;
     expect(within(roastery).queryByRole("button")).toBeNull();
-    expect(within(roastery).getByText(/Paused/)).toBeInTheDocument();
+    expect(within(roastery).getByText("Closed to new guests")).toBeInTheDocument();
 
     const espresso = screen.getByText(categories[1].name).closest("article")!;
     await userEvent.click(within(espresso).getByRole("button", { name: "Join EB queue" }));

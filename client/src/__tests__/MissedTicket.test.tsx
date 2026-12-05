@@ -21,7 +21,7 @@ describe("AC-M6: customer page for a called or missed ticket (component, mocked 
     });
     renderAt("/queue");
     const card = await screen.findByRole("article", { name: "Ticket SB-001" });
-    expect(within(card).getByText(/Please go to Slow Bar 1 now/)).toBeInTheDocument();
+    expect(within(card).getByText(/Go to Slow Bar 1 ·/)).toBeInTheDocument();
     expect(within(card).getByText(/0:4\d left/)).toBeInTheDocument();
   });
 
@@ -36,7 +36,7 @@ describe("AC-M6: customer page for a called or missed ticket (component, mocked 
     renderAt("/queue");
     const card = await screen.findByRole("article", { name: "Ticket SB-001" });
     expect(within(card).getByText("MISSED")).toBeInTheDocument();
-    expect(within(card).getByText(`You missed your call. Show SB-001 to the barista before ${deadlineLabel} to get back in line.`)).toBeInTheDocument();
+    expect(within(card).getByText(`Missed · show SB-001 at the counter by ${deadlineLabel}`)).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "Cancel ticket" })).toBeNull();
   });
 });
