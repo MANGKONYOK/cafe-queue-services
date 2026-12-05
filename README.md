@@ -5,13 +5,13 @@ CPE 334 group project, Theme 9 Queue and Service Management. Walk-in guests join
 | Part | Stack |
 | --- | --- |
 | `client/` | React 18, Vite, TypeScript, Tailwind CSS 4, React Router |
-| `server/` | Node.js 20+, Express 4, TypeScript, `express-session` + `connect-pg-simple`, `bcryptjs`, `zod` |
+| `server/` | Node.js 22, Express 4, TypeScript, `express-session` + `connect-pg-simple`, `bcryptjs`, `zod` |
 | Database | PostgreSQL 16, numbered SQL migrations (`node-pg-migrate`), idempotent seed |
 | Tests | Vitest + Supertest against PostgreSQL; Vitest + Testing Library for the client; Playwright for responsive E2E |
 
 ## 1. Prerequisites
 
-- Node.js 20 or newer, npm 10+
+- Node.js 22 (as in the `Dockerfile` and CI), npm 10+
 - Docker (for the local PostgreSQL 16 container), or any PostgreSQL 16 you can reach
 
 ## 2. Configure
@@ -117,7 +117,7 @@ Design contracts and specifications live in [`docs/`](docs/):
 | --- | --- |
 | [`docs/srs.md`](docs/srs.md) | Domain context (4 counters: `SB`, `EB`, `DL`, `RC`), actors (`CUSTOMER`, `STAFF`, `ADMIN`), scope/exclusions, `FR-01`..`FR-10`, `BR-01`..`BR-12`, `NFR-01`..`NFR-06`, architectural decisions, assumptions and open questions (`Q-01`..`Q-05`). |
 | [`docs/features.md`](docs/features.md) | Feature catalog (`F-01`..`F-08`) across Sprints 1-3 and dependency graph. |
-| [`docs/system-sds.md`](docs/system-sds.md) | 3-tier architecture (React 18/Vite + Express/Node 20 + PostgreSQL 16), ER model, migrations `001`-`003`, idempotent seed, UI/API contracts, RBAC security matrix, 8 h session lifecycle and Cloud Run delivery plan. |
+| [`docs/system-sds.md`](docs/system-sds.md) | 3-tier architecture (React 18/Vite + Express/Node 22 + PostgreSQL 16), ER model, migrations `001`-`010`, idempotent seed, UI/API contracts, RBAC security matrix, 8 h session lifecycle and Cloud Run delivery plan. |
 | [`docs/sprints/plan.md`](docs/sprints/plan.md) | Three-sprint roadmap, Lab 5 container/CI/GCP plan and risk mitigations. |
 | [`docs/sprints/sprint-1/f01-auth-and-categories.md`](docs/sprints/sprint-1/f01-auth-and-categories.md) | `F-01` contract: login, `/me`, logout, service directory with `waitingCount` (`AC-01`..`AC-03`, `AC-13`). |
 | [`docs/sprints/sprint-1/f02-customer-walkin-queue.md`](docs/sprints/sprint-1/f02-customer-walkin-queue.md) | `F-02` contract: join transaction, `aheadCount` + `estWaitMins`, customer cancel while `WAITING` (`AC-04`..`AC-09`, `AC-16`). |

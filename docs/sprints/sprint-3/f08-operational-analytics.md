@@ -24,7 +24,7 @@ Feature `F-08` gives baristas and the Station Manager an operational analytics v
 
 ### 2.1 API Endpoints
 - `GET /api/analytics/summary`
-  - **Roles:** `STAFF` (assigned counters only), `ADMIN` (all counters). `CUSTOMER` receives `403 FORBIDDEN`; unauthenticated receives `401 UNAUTHENTICATED`.
+  - **Roles:** `STAFF` (assigned counters only), `ADMIN` (all counters). `CUSTOMER` receives `403 FORBIDDEN`; unauthenticated receives `401 UNAUTHORIZED`.
   - **Query Parameters:**
     - `from` (optional ISO date `YYYY-MM-DD` or ISO timestamp; empty string treated as omitted; `range.from` returns `null` when omitted)
     - `to` (optional ISO date `YYYY-MM-DD` or ISO timestamp; empty string treated as omitted; `range.to` returns `null` when omitted; must satisfy `from <= to`)
@@ -71,7 +71,7 @@ Feature `F-08` gives baristas and the Station Manager an operational analytics v
       ]
     }
     ```
-  - **Errors:** `400 VALIDATION_ERROR` (malformed `from`/`to` date or `from > to`), `401 UNAUTHENTICATED`, `403 FORBIDDEN` (`CUSTOMER`)
+  - **Errors:** `400 VALIDATION_ERROR` (malformed `from`/`to` date or `from > to`), `401 UNAUTHORIZED`, `403 FORBIDDEN` (`CUSTOMER`)
 
 ### 2.2 Data Contract & Metric Formulas
 - **Schema & Migrations:** **No new migration or database table required.** Aggregates directly over `service_categories`, `queue_tickets`, `staff_counters`, and `ticket_feedback`.
@@ -100,7 +100,7 @@ Feature `F-08` gives baristas and the Station Manager an operational analytics v
 | `STAFF` assigned to `SB` & `EB` calls `/summary` when `DL` & `RC` also have tickets | `200 OK`; `station` and `byCategory` include `SB` & `EB` only (never `DL`/`RC`) |
 | `from=invalid` or `from=2026-12-10&to=2026-12-01` | `400 VALIDATION_ERROR` |
 | Empty date window (`from=2099-01-01&to=2099-01-02`) or 0 rated tickets | `200 OK`; `totalTickets: 0`, `noShowRatePct: 0`, `avgWaitMins: null`, `avgServiceMins: null`, `avgRating: null`, `hourlyThroughput: []` |
-| Unauthenticated request | `401 UNAUTHENTICATED` |
+| Unauthenticated request | `401 UNAUTHORIZED` |
 
 ---
 
