@@ -6,7 +6,7 @@ import { NoteDialog } from "../components/NoteDialog";
 import { Empty, ErrorBanner, Loading } from "../components/States";
 import { TicketRow, type NoteAction } from "../components/staff/TicketRow";
 import { ACTIVE, type Category, type Ticket, type TicketPage, type TicketStatus } from "../types";
-import { useApiError } from "../useApiError";
+import { usePageError } from "../useApiError";
 import { usePolling } from "../usePolling";
 
 type Filter = "ACTIVE" | TicketStatus;
@@ -32,8 +32,8 @@ export function StaffPage() {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [history, setHistory] = useState<History | null>(null);
   const extended = useRef(false); // true once Load more was used: polling then keeps the loaded pages
+  const latest = useRef(0); // I-08: only the newest load may write the list
   const [station, setStation] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
@@ -41,27 +41,43 @@ export function StaffPage() {
     () => (categories ?? []).filter((c) => user?.assignedCategoryIds?.includes(c.id)),
     [categories, user],
   );
-  const current = tab ?? counters[0]?.id ?? null;
+  const current = (tab !== null && counters.some((c) => c.id === tab) ? tab : counters[0]?.id) ?? null;
 
-  const fail = useApiError(setError);
+  const { error, failLoad, failAction, loaded, setActionError } = usePageError();
 
   const load = useCallback(async () => {
+    const run = ++latest.current;
+    const stale = () => run !== latest.current;
     try {
       // Counters and assignments are re-read on every poll, so admin changes show without a reload.
       const [c, me] = await Promise.all([api<{ categories: Category[] }>("/categories"), refresh()]);
+      if (stale()) return;
       setCategories(c.categories);
       if (!me) return;
-      const id = tab ?? c.categories.find((x) => me.assignedCategoryIds?.includes(x.id))?.id;
-      if (id === undefined) return setTickets([]);
-      setTickets((await api<TicketPage>(`/tickets?categoryId=${id}&status=ACTIVE`)).tickets);
+      const assigned = me.assignedCategoryIds ?? [];
+      // I-07: a tab whose counter was un-assigned falls back to the first counter still assigned.
+      const id = tab !== null && assigned.includes(tab) ? tab : c.categories.find((x) => assigned.includes(x.id))?.id;
+      if (tab !== null && id !== tab) {
+        setTab(null);
+        setTickets(null);
+      }
+      if (id === undefined) {
+        loaded();
+        return setTickets([]);
+      }
+      const active = await api<TicketPage>(`/tickets?categoryId=${id}&status=ACTIVE`);
+      if (stale()) return;
+      setTickets(active.tickets);
       if (HISTORY.includes(filter) && !extended.current) {
         const page = await api<TicketPage>(`/tickets?categoryId=${id}&status=${filter}&limit=${PAGE}`);
+        if (stale()) return;
         setHistory({ tickets: page.tickets, next: page.nextCursor });
       }
+      loaded();
     } catch (e) {
-      fail(e);
+      if (!stale()) failLoad(e);
     }
-  }, [tab, filter, refresh, fail]);
+  }, [tab, filter, refresh, failLoad, loaded]);
   usePolling(load);
   // Switching counters or the filter fetches at once instead of waiting for the next poll.
   useEffect(() => {
@@ -77,17 +93,17 @@ export function StaffPage() {
       extended.current = true;
       setHistory({ tickets: [...history.tickets, ...page.tickets], next: page.nextCursor });
     } catch (e) {
-      fail(e);
+      failLoad(e);
     }
   };
 
   const act = async (path: string, body: unknown = {}) => {
     setBusy(true);
-    setError(null);
+    setActionError(null);
     try {
       await api(path, { method: "POST", body });
     } catch (e) {
-      fail(e);
+      failAction(e);
     } finally {
       setBusy(false);
       void load();

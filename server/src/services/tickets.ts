@@ -5,6 +5,7 @@ import type { AuthUser } from "../middleware/auth.js";
 // ahead_count follows the call order of BR-10: restored tickets first, then by sequence number.
 const SELECT_TICKET = `
   SELECT t.*, c.name AS category_name, c.code AS category_code, c.est_mins_per_ticket, u.full_name AS customer_name,
+         s.full_name AS assigned_staff_name,
          CASE WHEN t.status = 'WAITING' THEN (
            SELECT count(*)::int FROM queue_tickets w
            WHERE w.category_id = t.category_id AND w.status = 'WAITING'
@@ -16,6 +17,7 @@ const SELECT_TICKET = `
   FROM queue_tickets t
   JOIN service_categories c ON c.id = t.category_id
   JOIN users u ON u.id = t.customer_id
+  LEFT JOIN users s ON s.id = t.assigned_staff_id
   LEFT JOIN ticket_feedback f ON f.ticket_id = t.id`;
 
 export interface TicketRow {
@@ -41,6 +43,7 @@ export const toTicket = (r: Record<string, any>) => ({
   status: r.status,
   counterName: r.counter_name,
   assignedStaffId: r.assigned_staff_id,
+  assignedStaffName: r.assigned_staff_name ?? null,
   completionSummary: r.completion_summary,
   cancelReason: r.cancel_reason,
   noShowNote: r.no_show_note,
@@ -70,10 +73,10 @@ export async function findTicket(db: Db, id: number) {
 
 export type Ticket = ReturnType<typeof toTicket>;
 
-/** BR-06 (I-12): a customer's view of a ticket holds no staff note and no staff id. */
+/** BR-06 (I-12): a customer's view of a ticket holds no staff note, staff id or staff name. */
 export const ticketFor = (viewer: AuthUser, ticket: Ticket) => {
   if (viewer.role !== "CUSTOMER") return ticket;
-  const { noShowNote: _note, assignedStaffId: _staff, ...shared } = ticket;
+  const { noShowNote: _note, assignedStaffId: _staff, assignedStaffName: _name, ...shared } = ticket;
   return shared;
 };
 

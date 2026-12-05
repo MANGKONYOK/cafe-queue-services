@@ -26,6 +26,11 @@ export function TicketRow({ ticket: t, busy, onAct, onDialog, onChanged }: Props
         {t.customerName} · party of {t.partySize}
       </span>
       {t.specialRequests && <span className="w-full text-xs text-ink/70 sm:w-auto">“{t.specialRequests}”</span>}
+      {(t.counterName || t.assignedStaffName) && (
+        <span className="text-xs text-walnut/70">
+          {[t.counterName && `at ${t.counterName}`, t.assignedStaffName && `by ${t.assignedStaffName}`].filter(Boolean).join(" · ")}
+        </span>
+      )}
       {t.status === "CALLED" && t.callDeadline && (
         <Countdown deadline={t.callDeadline} className="font-mono text-sm text-terracotta-dark" />
       )}

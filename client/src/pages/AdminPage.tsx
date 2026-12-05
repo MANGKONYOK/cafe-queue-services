@@ -5,15 +5,14 @@ import { CounterCard } from "../components/admin/CounterCard";
 import { NewCounterForm } from "../components/admin/NewCounterForm";
 import { Empty, ErrorBanner, Loading } from "../components/States";
 import type { Category, StaffMember } from "../types";
-import { useApiError } from "../useApiError";
+import { usePageError } from "../useApiError";
 import { usePolling } from "../usePolling";
 
 /** Station manager page (F-04): counters, pause/resume, edit, staff assignment, new counter. */
 export function AdminPage() {
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [staff, setStaff] = useState<StaffMember[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const fail = useApiError(setError);
+  const { error, failLoad, failAction, loaded, setActionError } = usePageError();
 
   const load = useCallback(async () => {
     try {
@@ -23,10 +22,11 @@ export function AdminPage() {
       ]);
       setCategories(c.categories);
       setStaff(s.staff);
+      loaded();
     } catch (e) {
-      fail(e);
+      failLoad(e);
     }
-  }, [fail]);
+  }, [failLoad, loaded]);
   usePolling(load);
 
   return (
@@ -45,13 +45,21 @@ export function AdminPage() {
                 key={c.id}
                 category={c}
                 staff={staff}
-                onChanged={() => void load()}
-                onError={(m) => setError(m)}
+                onChanged={(ok) => {
+                  if (ok) setActionError(null); // a failed action keeps its banner (PR #52 review)
+                  void load();
+                }}
+                onError={(m) => failAction(new Error(m))}
               />
             ))}
           </div>
         )}
-        <NewCounterForm onCreated={() => void load()} />
+        <NewCounterForm
+          onCreated={() => {
+            setActionError(null);
+            void load();
+          }}
+        />
       </div>
     </AppShell>
   );

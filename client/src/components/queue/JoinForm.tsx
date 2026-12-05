@@ -3,7 +3,7 @@ import { api } from "../../api";
 import type { Category } from "../../types";
 
 /** FR-03: party size and optional special requests (at most 280 characters), then join. */
-export function JoinForm({ category, onJoined, onError }: { category: Category; onJoined: () => void; onError: (m: string) => void }) {
+export function JoinForm({ category, onJoined, onError }: { category: Category; onJoined: () => void; onError: (e: unknown) => void }) {
   const [partySize, setPartySize] = useState(2);
   const [requests, setRequests] = useState("");
   const [pending, setPending] = useState(false);
@@ -18,7 +18,7 @@ export function JoinForm({ category, onJoined, onError }: { category: Category; 
       setRequests("");
       onJoined();
     } catch (err) {
-      onError((err as Error).message);
+      onError(err); // the page's error hook ends the session on 401, as every other call does
     } finally {
       setPending(false);
     }

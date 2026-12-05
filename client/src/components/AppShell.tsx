@@ -11,6 +11,7 @@ const links = (admin: boolean) => [
 export function AppShell({ title, children }: { title: string; children: ReactNode }) {
   const { user, logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
 
   return (
     <div className="min-h-dvh">
@@ -42,8 +43,11 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
               disabled={signingOut}
               onClick={async () => {
                 setSigningOut(true);
+                setSignOutFailed(false);
                 try {
                   await logout();
+                } catch {
+                  setSignOutFailed(true); // I-18: still signed in, so say so instead of failing silently
                 } finally {
                   setSigningOut(false);
                 }
@@ -52,6 +56,11 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
             >
               Sign out
             </button>
+            {signOutFailed && (
+              <p role="alert" className="w-full text-right text-xs text-mist">
+                Sign-out failed - you are still signed in. Try again.
+              </p>
+            )}
           </div>
         </div>
       </header>

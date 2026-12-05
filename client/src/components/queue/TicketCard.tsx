@@ -6,6 +6,28 @@ import { OrderItems } from "../OrderItems";
 import { Pill, itemCountLabel } from "../Pill";
 import { StatusBadge } from "../StatusBadge";
 
+// FR-04 (I-20): the times a guest's ticket reached each step.
+const TIMES: [keyof Ticket, string][] = [
+  ["createdAt", "Joined"],
+  ["calledAt", "Called"],
+  ["completedAt", "Completed"],
+  ["cancelledAt", "Cancelled"],
+  ["noShowAt", "No-show"],
+];
+
+function TicketTimes({ ticket }: { ticket: Ticket }) {
+  const shown = TIMES.filter(([key]) => ticket[key]);
+  return (
+    <p className="flex flex-wrap gap-x-3 text-xs text-walnut/70">
+      {shown.map(([key, label]) => (
+        <span key={key}>
+          {label} {timeOfDay(String(ticket[key]))}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 /** FR-04: one of the guest's tickets with position, call, missed state, rating, items and history. */
 export function TicketCard({ ticket, onCancel, onRated, onChanged }: { ticket: Ticket; onCancel?: () => void; onRated?: () => void; onChanged?: () => void }) {
   return (
@@ -40,6 +62,9 @@ export function TicketCard({ ticket, onCancel, onRated, onChanged }: { ticket: T
         </p>
       )}
       {ticket.status === "SERVING" && <p className="text-sm text-pine">Your order is being prepared.</p>}
+      {ticket.status === "CANCELLED" && ticket.cancelReason && <p className="text-sm text-ink/75">Cancelled: {ticket.cancelReason}</p>}
+      {ticket.status === "COMPLETED" && ticket.completionSummary && <p className="text-sm text-ink/75">Served: {ticket.completionSummary}</p>}
+      <TicketTimes ticket={ticket} />
       {onCancel && (
         <button type="button" onClick={onCancel} className="mt-1 self-start rounded-md border border-walnut/30 px-3 py-1 text-sm hover:bg-limewash">
           Cancel ticket
