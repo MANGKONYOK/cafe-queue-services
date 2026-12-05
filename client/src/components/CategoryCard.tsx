@@ -11,7 +11,7 @@ export function CategoryCard({ category, children }: { category: Category; child
       </div>
       {category.description && <p className="text-sm text-ink/75">{category.description}</p>}
       <p className="text-xs text-walnut/70">
-        Prefix <span className="font-mono">{category.prefix}</span> · {category.waitingCount} waiting · about {category.estMinsPerTicket} min per guest
+        <span className="font-mono">{category.prefix}</span> · {category.waitingCount} waiting · ~{category.estMinsPerTicket} min/guest
       </p>
       {children}
     </article>

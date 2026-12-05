@@ -61,7 +61,7 @@ describe("TEST-65 / issue #49 rows 1, 2, 4, 6, 8, 10, 11: the other keyword text
     expect(within(screen.getByRole("article", { name: "Ticket EB-001" })).getByText("Recalled 1x · go to the counter")).toBeInTheDocument();
     expect(within(screen.getByRole("article", { name: "Ticket DL-001" })).getByText("Preparing")).toBeInTheDocument();
     const sb = counterCard(categories[0].name);
-    expect(within(sb).getByText("SB · 3 waiting · ~12 min/guest")).toBeInTheDocument();
+    expect(within(sb).getByText((_, el) => el?.tagName === "P" && el.textContent === "SB · 3 waiting · ~12 min/guest")).toBeInTheDocument();
     expect(within(sb).getByText("In queue")).toBeInTheDocument();
   });
 

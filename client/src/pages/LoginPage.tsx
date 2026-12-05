@@ -38,10 +38,7 @@ export function LoginPage() {
   return (
     <div className="flex min-h-dvh items-center justify-center px-4">
       <form onSubmit={onSubmit} noValidate className="w-full max-w-sm space-y-4 rounded-2xl bg-white/80 p-6 shadow-md">
-        <div>
-          <h1 className="text-2xl font-semibold text-walnut">Omkoi Station</h1>
-          <p className="text-sm text-walnut/70">Sign in to join a counter or run the queue.</p>
-        </div>
+        <h1 className="text-2xl font-semibold text-walnut">Omkoi Station</h1>
         {banner && <ErrorBanner message={banner} />}
         <label className="block text-sm">
           <span className="font-medium">Email</span>

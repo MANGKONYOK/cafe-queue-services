@@ -37,7 +37,7 @@ Feature `F-03` delivers the barista and station operator console, providing full
 **New rule:**
 1. **Call next** starts a 60-second countdown, shown on the staff row and on the guest's page (`callDeadline`).
 2. If nobody presses **Start serving** within 60 seconds, the ticket becomes `MISSED` (`BR-15`); the next **Call next** calls the next guest.
-3. The guest's page shows "You missed your call. Show SB-xxx to the barista before HH:MM" (`restoreDeadline` = `missedAt` + 8 h).
+3. The guest's page shows "Missed · show SB-xxx at the counter by HH:MM" (`restoreDeadline` = `missedAt` + 8 h; wording from issue #49).
 4. When the guest is back at the counter within 8 hours, staff press **Restore**: the ticket is `WAITING` again and first in line (`BR-16`, `BR-10`).
 5. A restored ticket that is missed again, or a `MISSED` ticket not restored within 8 hours, ends `NO_SHOW`.
 

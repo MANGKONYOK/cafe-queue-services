@@ -42,26 +42,31 @@ export function TicketCard({ ticket, onCancel, onRated, onChanged }: { ticket: T
       </p>
       {ticket.status === "WAITING" && (
         <p className="text-sm font-medium text-walnut">
-          {ticket.aheadCount === 0 ? "0 ahead - you're next" : `${ticket.aheadCount} ahead · about ${ticket.estWaitMins} min`}
+          {ticket.aheadCount === 0 ? "0 ahead · next" : `${ticket.aheadCount} ahead · ~${ticket.estWaitMins} min`}
         </p>
       )}
       {ticket.status === "CALLED" && (
         <p className="text-sm font-semibold text-terracotta-dark">
-          Please go to {ticket.counterName ?? "the counter"} now.{" "}
-          {ticket.callDeadline && <Countdown deadline={ticket.callDeadline} className="font-mono" />}
+          Go to {ticket.counterName ?? "the counter"}
+          {ticket.callDeadline && (
+            <>
+              {" · "}
+              <Countdown deadline={ticket.callDeadline} className="font-mono" />
+            </>
+          )}
         </p>
       )}
       {ticket.status === "CALLED" && (ticket.recallCount ?? 0) > 0 && (
-        <p role="status" className="text-sm font-medium text-terracotta-dark">Recalled {ticket.recallCount}x - please proceed to the counter</p>
+        <p role="status" className="text-sm font-medium text-terracotta-dark">Recalled {ticket.recallCount}x · go to the counter</p>
       )}
       {ticket.status === "MISSED" && (
         <p role="status" className="text-sm font-medium text-terracotta-dark">
           {ticket.restoreDeadline
-            ? `You missed your call. Show ${ticket.ticketCode} to the barista before ${timeOfDay(ticket.restoreDeadline)} to get back in line.`
-            : `You missed your call. Show ${ticket.ticketCode} to the barista to get back in line.`}
+            ? `Missed · show ${ticket.ticketCode} at the counter by ${timeOfDay(ticket.restoreDeadline)}`
+            : `Missed · show ${ticket.ticketCode} at the counter`}
         </p>
       )}
-      {ticket.status === "SERVING" && <p className="text-sm text-pine">Your order is being prepared.</p>}
+      {ticket.status === "SERVING" && <p className="text-sm text-pine">Preparing</p>}
       {ticket.status === "CANCELLED" && ticket.cancelReason && <p className="text-sm text-ink/75">Cancelled: {ticket.cancelReason}</p>}
       {ticket.status === "COMPLETED" && ticket.completionSummary && <p className="text-sm text-ink/75">Served: {ticket.completionSummary}</p>}
       <TicketTimes ticket={ticket} />

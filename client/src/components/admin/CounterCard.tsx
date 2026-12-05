@@ -62,7 +62,7 @@ export function CounterCard({
         <div>
           <h3 className="font-semibold text-walnut">{category.name}</h3>
           <p className="text-xs text-walnut/70">
-            <span className="font-mono">{category.code}</span> · prefix <span className="font-mono">{category.prefix}</span> · {category.waitingCount} waiting ·{" "}
+            <span className="font-mono">{category.code}</span> · <span className="font-mono">{category.prefix}</span> · {category.waitingCount} waiting ·{" "}
             {category.estMinsPerTicket} min per guest
           </p>
         </div>

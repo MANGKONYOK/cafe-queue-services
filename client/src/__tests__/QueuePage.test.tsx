@@ -56,7 +56,7 @@ describe("TEST-13 / AC-04, NFR-05: customer queue portal (component, mocked API)
     renderQueue();
     const roastery = (await screen.findByText(categories[3].name)).closest("article")!;
     expect(within(roastery).queryByRole("button")).toBeNull();
-    expect(within(roastery).getByText(/Paused/)).toBeInTheDocument();
+    expect(within(roastery).getByText("Closed to new guests")).toBeInTheDocument();
 
     const espresso = screen.getByText(categories[1].name).closest("article")!;
     await userEvent.click(within(espresso).getByRole("button", { name: "Join EB queue" }));
