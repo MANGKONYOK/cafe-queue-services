@@ -45,8 +45,8 @@ export function AdminPage() {
                 key={c.id}
                 category={c}
                 staff={staff}
-                onChanged={() => {
-                  setActionError(null);
+                onChanged={(ok) => {
+                  if (ok) setActionError(null); // a failed action keeps its banner (PR #52 review)
                   void load();
                 }}
                 onError={(m) => failAction(new Error(m))}

@@ -14,7 +14,8 @@ export function CounterCard({
 }: {
   category: Category;
   staff: StaffMember[];
-  onChanged: () => void;
+  /** Called after every action; `ok` is false when it failed, so the page keeps the error banner. */
+  onChanged: (ok: boolean) => void;
   onError: (message: string) => void;
 }) {
   const assigned = staff.filter((s) => s.categoryIds.includes(category.id)).map((s) => s.id);
@@ -28,18 +29,19 @@ export function CounterCard({
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
+    let ok = false;
     try {
       await fn();
-      return true;
+      ok = true;
     } catch (e) {
       const f = fieldsOf(e);
       if (Object.keys(f).length) setErrors(f);
       else fail(e);
-      return false;
     } finally {
       setBusy(false);
-      onChanged();
+      onChanged(ok);
     }
+    return ok;
   };
 
   async function saveEdit(e: FormEvent) {
