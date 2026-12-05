@@ -80,7 +80,7 @@ describe("TEST-33 / AC-25: audit history (component, mocked API)", () => {
     });
     renderAt("/queue");
     const card = await screen.findByRole("article", { name: "Ticket SB-001" });
-    expect(within(card).getByText("Recalled 2x - please proceed to the counter")).toBeInTheDocument();
+    expect(within(card).getByText("Recalled 2x · go to the counter")).toBeInTheDocument();
     await userEvent.click(within(card).getByRole("button", { name: "Audit history" }));
     const list = await within(card).findByRole("list", { name: "Audit history of SB-001" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
