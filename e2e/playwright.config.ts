@@ -30,7 +30,7 @@ export default defineConfig({
     channel: "chrome", // the installed Google Chrome; no browser download
     trace: "retain-on-failure",
   },
-  // NFR-05 viewports. Each project uses a different counter so every run starts at <PREFIX>-001.
+  // NFR-05 viewports. Each project uses a different counter; the journeys read their ticket code from the page.
   projects: [
     { name: "mobile-375", use: { viewport: { width: 375, height: 667 } }, testIgnore: /admin-counters/ },
     { name: "tablet-768", use: { viewport: { width: 768, height: 1024 } }, testIgnore: /admin-counters/ },
