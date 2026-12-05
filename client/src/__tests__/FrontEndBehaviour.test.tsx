@@ -191,3 +191,24 @@ describe("TEST-63 / 4.2 warning 2: the join form ends the session on 401", () =>
     expect(screen.queryByText("Authentication required.")).toBeNull();
   });
 });
+
+describe("TEST-58 / I-09 (PR #52 review): a failed counter action keeps its banner on /admin", () => {
+  it.each([
+    ["Pause", 500, "Something went wrong"],
+    ["Pause", 409, "A counter with this code, prefix or name already exists."],
+  ])("%s answering %i", async (button, status, message) => {
+    const error = { code: status === 409 ? "DUPLICATE_CATEGORY" : "INTERNAL_ERROR", message, details: {} };
+    fakeApi({
+      "GET /auth/me": () => ({ body: { user: admin } }),
+      "GET /categories": () => ({ body: { categories } }),
+      "GET /staff": () => ({ body: { staff: [] } }),
+      "PATCH /categories/1": () => ({ status, body: { error } }),
+    });
+    renderAt("/admin");
+    const card = await screen.findByRole("article", { name: "Counter SB" });
+    await user().click(within(card).getByRole("button", { name: button }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+  });
+});
