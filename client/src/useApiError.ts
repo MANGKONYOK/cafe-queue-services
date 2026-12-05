@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { ApiError } from "./api";
 import { useAuth } from "./auth";
 
@@ -12,4 +12,14 @@ export function useApiError(show: (message: string) => void) {
     },
     [sessionEnded, show],
   );
+}
+
+/** I-09: a load error clears on the next successful load; an action error stays until the next action starts or succeeds. */
+export function usePageError() {
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const failLoad = useApiError(setLoadError);
+  const failAction = useApiError(setActionError);
+  const loaded = useCallback(() => setLoadError(null), []);
+  return { error: actionError ?? loadError, failLoad, failAction, loaded, setActionError };
 }

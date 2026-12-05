@@ -68,15 +68,15 @@ describe("TEST-58 / I-09: an error banner clears once the page recovers", () => 
   };
 
   it.each([
-    ["/queue", boom, { "GET /tickets/my": () => ({ body: { tickets: [], nextCursor: null } }) }],
-    ["/staff", barista, { "GET /tickets": () => ({ body: { tickets: [], nextCursor: null } }) }],
-    ["/admin", admin, { "GET /staff": () => ({ body: { staff: [] } }) }],
-  ])("on %s", async (path, who, routes) => {
+    ["/queue", boom, { "GET /tickets/my": () => ({ body: { tickets: [], nextCursor: null } }) }, "heading", "My tickets"],
+    ["/staff", barista, { "GET /tickets": () => ({ body: { tickets: [], nextCursor: null } }) }, "tablist", "Counters"],
+    ["/admin", admin, { "GET /staff": () => ({ body: { staff: [] } }) }, "heading", "Counters"],
+  ] as const)("on %s", async (path, who, routes, readyRole, readyName) => {
     fakeApi({ "GET /auth/me": () => ({ body: { user: who } }), "GET /categories": failOnce(), ...routes });
     renderAt(path);
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
     await nextRefresh();
-    expect(await screen.findByRole("heading", { name: /tickets|counters/i })).toBeInTheDocument();
+    expect(await screen.findByRole(readyRole, { name: readyName })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -30,7 +30,14 @@ export interface Ticket {
   /** Staff and admin only (BR-06, I-12). */
   noShowNote?: string | null;
   assignedStaffId?: number | null;
+  /** Staff and admin only: who called or serves the guest (I-20). */
+  assignedStaffName?: string | null;
   createdAt: string;
+  /** FR-04 times (I-20). */
+  calledAt?: string | null;
+  completedAt?: string | null;
+  cancelledAt?: string | null;
+  noShowAt?: string | null;
   aheadCount: number | null;
   /** aheadCount x the counter's minutes per guest; null once no longer WAITING. */
   estWaitMins: number | null;

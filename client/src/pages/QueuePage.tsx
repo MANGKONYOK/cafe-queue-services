@@ -7,16 +7,15 @@ import { JoinForm } from "../components/queue/JoinForm";
 import { TicketCard } from "../components/queue/TicketCard";
 import { Empty, ErrorBanner, Loading } from "../components/States";
 import { ACTIVE, type Category, type Ticket } from "../types";
-import { useApiError } from "../useApiError";
+import { usePageError } from "../useApiError";
 import { usePolling } from "../usePolling";
 
 /** Customer home (F-02): counters, join, my tickets with position, cancel while waiting. */
 export function QueuePage() {
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<Ticket | null>(null);
-  const fail = useApiError(setError);
+  const { error, failLoad, failAction, loaded, setActionError } = usePageError();
 
   const load = useCallback(async () => {
     try {
@@ -26,10 +25,11 @@ export function QueuePage() {
       ]);
       setCategories(c.categories);
       setTickets(t.tickets);
+      loaded();
     } catch (e) {
-      fail(e);
+      failLoad(e);
     }
-  }, [fail]);
+  }, [failLoad, loaded]);
   usePolling(load);
 
   const active = tickets?.filter((t) => ACTIVE.includes(t.status)) ?? [];
@@ -72,11 +72,11 @@ export function QueuePage() {
                       <JoinForm
                         category={c}
                         onJoined={() => {
-                          setError(null);
+                          setActionError(null);
                           void load();
                         }}
-                        onError={(m) => {
-                          setError(m);
+                        onError={(e) => {
+                          failAction(e);
                           void load();
                         }}
                       />
@@ -111,9 +111,9 @@ export function QueuePage() {
           onSubmit={async (cancelReason) => {
             try {
               await api(`/tickets/${cancelling.id}/cancel`, { method: "POST", body: { cancelReason } });
-              setError(null);
+              setActionError(null);
             } catch (e) {
-              fail(e); // e.g. 409: staff called the ticket just before the guest confirmed (f02 section 6)
+              failAction(e); // e.g. 409: staff called the ticket just before the guest confirmed (f02 section 6)
             } finally {
               setCancelling(null);
               void load();

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 interface Props {
   title: string;
@@ -16,6 +16,30 @@ export function NoteDialog({ title, label, min, max, confirm, onSubmit, onClose 
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  // I-20: focus moves into the dialog, and back to the button that opened it when it closes.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    input.current?.focus();
+    return () => opener?.focus();
+  }, []);
+
+  // I-20: Escape closes; Tab and Shift+Tab stay inside the dialog.
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key === "Escape") return onClose();
+    if (e.key !== "Tab" || !box.current) return;
+    const items = [...box.current.querySelectorAll<HTMLElement>("textarea, button:not([disabled])")];
+    const [first, last] = [items[0], items[items.length - 1]];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -34,7 +58,7 @@ export function NoteDialog({ title, label, min, max, confirm, onSubmit, onClose 
   }
 
   return (
-    <div className="fixed inset-0 z-10 flex items-end justify-center bg-ink/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={box} onKeyDown={onKeyDown} className="fixed inset-0 z-10 flex items-end justify-center bg-ink/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <form onSubmit={submit} noValidate className="w-full max-w-md space-y-3 rounded-2xl bg-mist p-5 shadow-xl">
         <h3 className="text-lg font-semibold text-walnut">{title}</h3>
         <div className="text-sm">
@@ -42,6 +66,7 @@ export function NoteDialog({ title, label, min, max, confirm, onSubmit, onClose 
             {label}
           </label>
           <textarea
+            ref={input}
             id={id}
             value={text}
             onChange={(e) => setText(e.target.value)}
