@@ -27,11 +27,11 @@ Feature `F-04` gives the Station Manager (`ADMIN`) control of the counters the q
 - `POST /api/categories`
   - Body: `{ "code": "TEA_BAR", "name": "Highland Tea Bar", "prefix": "TB", "description": "Loose-leaf highland teas.", "estMinsPerTicket": 8, "isOpen": true }` (`description` optional, `isOpen` defaults to `true`)
   - Success `201 Created`: `{ "category": { "id": 5, "code": "TEA_BAR", "name": "...", "prefix": "TB", "description": "...", "estMinsPerTicket": 8, "isOpen": true, "waitingCount": 0 } }`
-  - Errors: `400 VALIDATION_ERROR`, `401`, `403`, `409 DUPLICATE_CATEGORY` (code or prefix already used)
+  - Errors: `400 VALIDATION_ERROR`, `401`, `403`, `409 DUPLICATE_CATEGORY` (code, prefix or name already used; names compare case-insensitively)
 - `PATCH /api/categories/:id`
   - Body: any of `{ "name", "description", "estMinsPerTicket", "isOpen" }` (at least one; `code` and `prefix` are rejected)
   - Success `200 OK`: `{ "category": { ... } }`
-  - Errors: `400 VALIDATION_ERROR`, `401`, `403`, `404 NOT_FOUND`
+  - Errors: `400 VALIDATION_ERROR`, `401`, `403`, `404 NOT_FOUND`, `409 DUPLICATE_CATEGORY` (the new name is another counter's, any case)
 - `PUT /api/categories/:id/staff`
   - Body: `{ "staffIds": [2, 3] }` (replaces the whole set; `[]` removes everyone)
   - Success `200 OK`: `{ "categoryId": 1, "staffIds": [2, 3] }`
@@ -49,7 +49,7 @@ Feature `F-04` gives the Station Manager (`ADMIN`) control of the counters the q
 ---
 
 ## 3. Business Rules & Validation
-- `code`: 3-30 characters, `A-Z`, digits and `_`, starting with a letter. `prefix`: 2-5 letters `A-Z`. Both unique (`409 DUPLICATE_CATEGORY`) and immutable after creation (`BR-11`).
+- `code`: 3-30 characters, `A-Z`, digits and `_`, starting with a letter. `prefix`: 2-5 letters `A-Z`. Both unique (`409 DUPLICATE_CATEGORY`) and immutable after creation (`BR-11`). `name` is unique ignoring case, on create and on rename (`409 DUPLICATE_CATEGORY`, issue #46, `I-19`).
 - `name`: 3-120 characters after trimming. `description`: optional, at most 500 characters (blank stored as `null`). `estMinsPerTicket`: integer 1-240. `isOpen`: boolean.
 - Pausing (`isOpen: false`) blocks new joins only (`BR-02`); `WAITING`, `CALLED` and `SERVING` tickets of that counter keep moving through the lifecycle (`BR-12`).
 - `staffIds`: unique positive integers, each a `STAFF` account (`ADMIN` needs no assignment, `CUSTOMER` cannot be assigned).
@@ -59,7 +59,7 @@ Feature `F-04` gives the Station Manager (`ADMIN`) control of the counters the q
 | Case | Result |
 | :--- | :--- |
 | Customer or staff calls any endpoint of this feature | `403 FORBIDDEN`, nothing changes |
-| `code` or `prefix` already used | `409 DUPLICATE_CATEGORY`, nothing stored |
+| `code`, `prefix` or `name` (any case) already used, on create or rename | `409 DUPLICATE_CATEGORY`, nothing stored |
 | `prefix` `"T"` or `"TOOLONG"`, `code` `"tea bar"`, `estMinsPerTicket` `0` or `241`, `name` `"ab"` | `400 VALIDATION_ERROR` with the failing field |
 | `estMinsPerTicket` `1` and `240`; `name` of 3 characters | accepted |
 | `PATCH` with `code` or `prefix`, or with no field | `400 VALIDATION_ERROR` |

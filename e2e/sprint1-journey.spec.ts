@@ -10,7 +10,6 @@ const PLAN: Record<string, { prefix: string; staff: string }> = {
 
 test("TEST-19 / AC-01, AC-04, AC-10, AC-13, NFR-05: join, serve, persisted result, sign out", async ({ page, browser }, info) => {
   const { prefix, staff } = PLAN[info.project.name];
-  const code = `${prefix}-001`;
 
   // Customer signs in and joins (AC-01, AC-04).
   await signIn(page, CUSTOMER.email, CUSTOMER.password());
@@ -22,8 +21,9 @@ test("TEST-19 / AC-01, AC-04, AC-10, AC-13, NFR-05: join, serve, persisted resul
   const join = page.getByRole("button", { name: `Join ${prefix} queue` });
   await join.scrollIntoViewIfNeeded();
   await join.click();
-  const card = page.getByRole("article", { name: `Ticket ${code}` });
+  const card = page.getByRole("article", { name: new RegExp(`^Ticket ${prefix}-`) });
   await expect(card).toContainText("WAITING");
+  const code = (await card.getAttribute("aria-label"))!.replace("Ticket ", ""); // the other journey may have used -001 first
   await expect(card).toContainText("0 ahead");
   await expectNoHorizontalScroll(page);
   await shot(page, info, "2-joined");

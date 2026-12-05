@@ -42,7 +42,7 @@ These are the Sprint 1 features released in D1 (`v1.4.0`) and deployed unchanged
 | keyword | abstract |
 | :--- | :--- |
 | no local disk | no uploads or in-memory state; all records and sessions in PostgreSQL (`R-04`) |
-| safe seed | natural-key upserts (`ON CONFLICT`), keeps an admin's pause state, passwords from env only |
+| safe seed | adds only what is missing (`ON CONFLICT DO NOTHING`): an admin's counter edits, pause state, staff assignments and menu items are kept on every release (issue #46, `I-02`); the five seed accounts get their name, role and password from env again each run |
 | fail fast | production refuses to start without a 32+ character `SESSION_SECRET`; `trust proxy` on for `Secure` cookies behind Cloud Run |
 | PG sessions | `connect-pg-simple`, table `user_sessions`, cookie `connect.sid`, 8 h absolute expiry |
 | port | binds `0.0.0.0:$PORT` (default 3000), serves `client/dist` |

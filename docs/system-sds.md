@@ -4,7 +4,7 @@
 
 The Omkoi Station cafe system uses a three-tier decoupled architecture:
 1. **Frontend Presentation Tier (`client/`):** A responsive Single Page Application built with React 18, Vite and Tailwind CSS. Implements the **Natural Luxury** design system (60% warm roasted walnut/terracotta, 30% highland mist lime-wash, 10% pine olive green), managing client-side form validation, role-based screen routing (`/login`, `/queue`, `/staff`, `/admin`, and `/analytics` in Sprint 3) and asynchronous API communication with session cookie credentials (`credentials: 'include'`).
-2. **Application & API Services Tier (`server/`):** A stateless Node.js 20 application built with Express. Enforces authentication via HTTP-only session cookies, Role-Based Access Control (RBAC) and domain business logic (`BR-01` to `BR-14`) in a dedicated service layer before invoking database operations.
+2. **Application & API Services Tier (`server/`):** A stateless Node.js 22 application built with Express. Enforces authentication via HTTP-only session cookies, Role-Based Access Control (RBAC) and domain business logic (`BR-01` to `BR-17`) in a dedicated service layer before invoking database operations.
 3. **Data Persistence Tier (Pure PostgreSQL 16):** A relational database storing users, persistent session data, service counter configurations, menu items, queue tickets, ticket itemizations, immutable lifecycle transition events, tasting feedback and staff assignments.
 
 ```mermaid
@@ -16,9 +16,9 @@ flowchart TD
         UI_Analytics["Operational Analytics\n(/analytics, Sprint 3)"]
     end
 
-    subgraph Server["Backend API Server (Node.js 20 + Express on PORT=3000)"]
+    subgraph Server["Backend API Server (Node.js 22 + Express on PORT=3000)"]
         MW_Session["Session Middleware\n(express-session + connect-pg-simple)"]
-        MW_Auth["Auth & RBAC Middleware\n(requireAuth, requireRole, assertOwnership, assertStaffScope)"]
+        MW_Auth["Auth & RBAC Middleware\n(requireAuth, requireRole, loadTicketFor, canOperate)"]
         
         Router_Auth["/api/auth\n(login, logout, me)"]
         Router_Cat["/api/categories & /api/menu\n(list, create, update, staff, call-next, menu)"]
@@ -277,7 +277,7 @@ All application errors return standard HTTP error status codes with an `error` e
 {
   "error": {
     "code": "DUPLICATE_ACTIVE_TICKET",
-    "message": "You already hold an active ticket (SB-001) in Omkoi Specialty Slow Bar.",
+    "message": "You already hold an active ticket in this category.",
     "details": {}
   }
 }
@@ -339,7 +339,7 @@ Ids in paths and query strings are written in canonical form (`^[1-9][0-9]*$`: n
 
 ## 4. Role-Based Access Control (RBAC) & Ownership Security Matrix
 
-All authorization checks are enforced server-side inside Express middleware (`requireAuth`, `requireRole`, `assertTicketOwnerOrStaff` and `assertStaffScope`, which looks up `staff_counters` for the ticket's or route's category). Client-side UI controls dynamically hide or show actions based on `user.role`, but any unauthorized HTTP request is rejected with `401 Unauthorized` or `403 Forbidden`.
+All authorization checks are enforced server-side: the middleware `requireAuth` and `requireRole`, then in the route `loadTicketFor` (a customer's own ticket, or a ticket on a counter the staff member operates; `server/src/services/access.ts`) and `canOperate` (`BR-09`: an admin operates every counter, a staff member only the counters in `staff_counters`). Client-side UI controls dynamically hide or show actions based on `user.role`, but any unauthorized HTTP request is rejected with `401 Unauthorized` or `403 Forbidden`.
 
 | System Operation | Unauthenticated | Customer (`CUSTOMER`) | Staff (`STAFF`) | Administrator (`ADMIN`) | Backend Enforcement Mechanism |
 | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -349,22 +349,22 @@ All authorization checks are enforced server-side inside Express middleware (`re
 | `GET /api/categories` | `401` | Allowed | Allowed | Allowed | `requireAuth` middleware |
 | `POST /api/tickets` (Join Queue) | `401` | Allowed | `403 Forbidden` | `403 Forbidden` | `requireRole(['CUSTOMER'])` + `BR-01` transaction |
 | `GET /api/tickets/my` | `401` | Own tickets only | Own tickets only | Own tickets only | `req.user.id` query scoping |
-| `GET /api/tickets/:id` | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `assertTicketOwnerOrStaff` + `assertStaffScope` |
-| `POST /api/tickets/:id/cancel` | `401` | Own ticket only, `WAITING` only | Assigned counters (`WAITING`/`CALLED`) | Allowed (`WAITING`/`CALLED`) | `assertTicketOwnerOrStaff` + `assertStaffScope` + `BR-06` status check |
-| `GET /api/tickets` (Queue Console) | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
-| `POST /api/categories/:id/call-next` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
-| `POST /api/tickets/:id/serve` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
-| `POST /api/tickets/:id/complete` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
-| `POST /api/tickets/:id/no-show` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
+| `GET /api/tickets/:id` | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
+| `POST /api/tickets/:id/cancel` | `401` | Own ticket only, `WAITING` only | Assigned counters (`WAITING`/`CALLED`) | Allowed (`WAITING`/`CALLED`) | `loadTicketFor` + `BR-06` status check |
+| `GET /api/tickets` (Queue Console) | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `canOperate` |
+| `POST /api/categories/:id/call-next` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `canOperate` |
+| `POST /api/tickets/:id/serve` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `loadTicketFor` (`canOperate`) |
+| `POST /api/tickets/:id/complete` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `loadTicketFor` (`canOperate`) |
+| `POST /api/tickets/:id/no-show` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `loadTicketFor` (`canOperate`) |
 | `POST/PATCH/PUT /api/categories/*` incl. staff assignment, `GET /api/staff` (`F-04`) | `401` | `403 Forbidden` | `403 Forbidden` | Allowed | `requireRole(['ADMIN'])` |
 | `GET /api/menu` (`F-05`) | `401` | Allowed | Allowed | Allowed | `requireAuth` middleware |
-| `GET /api/tickets/:id/items` (`F-05`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `assertTicketOwnerOrStaff` + `assertStaffScope` |
-| `POST/DELETE /api/tickets/:id/items*` (`F-05`) | `401` | Own ticket (`WAITING`/`CALLED` only) | Assigned counters (`WAITING`/`CALLED`/`SERVING`) | Allowed (`WAITING`/`CALLED`/`SERVING`) | `assertTicketOwnerOrStaff` + `assertStaffScope` + `BR-13` |
-| `GET /api/tickets/:id/events` (`F-06`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `assertTicketOwnerOrStaff` + `assertStaffScope` |
-| `POST /api/tickets/:id/recall` (`F-06`) | `401` | `403 Forbidden` | Assigned counters (`CALLED` only) | Allowed (`CALLED` only) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` + `BR-14` |
+| `GET /api/tickets/:id/items` (`F-05`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
+| `POST/DELETE /api/tickets/:id/items*` (`F-05`) | `401` | Own ticket (`WAITING`/`CALLED` only) | Assigned counters (`WAITING`/`CALLED`/`SERVING`) | Allowed (`WAITING`/`CALLED`/`SERVING`) | `loadTicketFor` + `BR-13` |
+| `GET /api/tickets/:id/events` (`F-06`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
+| `POST /api/tickets/:id/recall` (`F-06`) | `401` | `403 Forbidden` | Assigned counters (`CALLED` only) | Allowed (`CALLED` only) | `requireRole(['STAFF', 'ADMIN'])` + `loadTicketFor` (`canOperate`) + `BR-14` |
 | `POST /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket (`COMPLETED` only, once) | `403 Forbidden` | `403 Forbidden` | `requireRole(['CUSTOMER'])` + `assertTicketOwner` + `BR-08` |
-| `GET /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `assertTicketOwnerOrStaff` + `assertStaffScope` |
-| `GET /api/analytics/summary` (`F-08`) | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
+| `GET /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
+| `GET /api/analytics/summary` (`F-08`) | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assignedCategoryIds` |
 
 ---
 
@@ -374,7 +374,7 @@ All authorization checks are enforced server-side inside Express middleware (`re
 | :--- | :--- |
 | Credentials | Passwords are stored only as salted `bcrypt` hashes (cost 10). Login compares with `bcrypt.compare`; a wrong password and an unknown email return the same `401 INVALID_CREDENTIALS` message. No response, log or error contains a password or `password_hash`. |
 | Sign-in limit | `BR-17`: 5 failures for one email in 15 minutes lock it for 15 minutes (`429 TOO_MANY_ATTEMPTS`, `Retry-After`); counts are rows in `login_attempts`, cleared by a successful sign-in. |
-| Session creation | On success the server calls `req.session.regenerate()` (prevents session fixation), stores `userId` and `role`, and `connect-pg-simple` writes the row to `user_sessions`. |
+| Session creation | On success the server calls `req.session.regenerate()` (prevents session fixation), stores `userId` and `loginAt` (the role is not stored: it is read from the database on every request), and `connect-pg-simple` writes the row to `user_sessions`. |
 | Cookie | `connect.sid`, signed with `SESSION_SECRET`, `httpOnly`, `SameSite=Lax`, `Secure` when `NODE_ENV=production`, `maxAge` 8 hours. The SPA is served from the same origin, so no CORS is needed. |
 | Expiry | A session is valid for 8 hours from login (absolute, `rolling: false`). An expired session is treated as no session (`401`); expired rows are pruned by `connect-pg-simple`. |
 | Current user | `requireAuth` loads the user by the session's `userId` on every protected request; `GET /api/auth/me` returns `{ id, email, fullName, role }`. The role always comes from the database, never from the client. |
@@ -392,12 +392,15 @@ Zero credentials or sensitive secrets are committed to version control. The repo
 | `PORT` | No | `3000` when empty | Port on which the Express HTTP server listens (bound to `0.0.0.0`). |
 | `NODE_ENV` | No | `development` when empty | Runtime environment (`development`, `test`, `production`). |
 | `DATABASE_URL` | Yes | none | PostgreSQL 16 connection string (`postgresql://<user>:<password>@<host>:<port>/<database>`). |
+| `PG_POOL_MAX` | No | `10` when empty | Connections per server process (1 to 50); Cloud Run sets `5` so 3 instances stay under the Cloud SQL limit. |
 | `TEST_DATABASE_URL` | For tests | none | Separate database for the automated tests. |
 | `SESSION_SECRET` | Yes | none (each developer sets a local random value) | Secret string used by `express-session` to sign cookie hashes. |
+| `APP_VERSION` | No | `dev` when empty | Release shown by `GET /api/health` and the release banner; `deploy/release.sh` sets it to the image's commit SHA. Not in `.env.example`. |
 | `SEED_ADMIN_PASSWORD` | For seeding | none | Password for seeded `admin@omkoi.coffee`. |
 | `SEED_STAFF_PASSWORD` | For seeding | none | Password for seeded `barista@omkoi.coffee` and `dessert@omkoi.coffee`. |
 | `SEED_CUSTOMER_PASSWORD`| For seeding | none | Password for seeded customer accounts. |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Local Docker only | none | Credentials of the local PostgreSQL container (`docker-compose.yml` reads them from `server/.env`). |
+| `DB_PORT` | Local Docker only | `5432` when empty | Host port the local PostgreSQL container publishes (`docker-compose.yml`). |
 
 Test-account passwords are shared through the private course handoff, never in Git or the PDF.
 

@@ -27,7 +27,7 @@ Feature `F-05` lets guests and baristas attach Omkoi Station signature beverages
 ## 2. API & Data Contract
 
 ### 2.1 API Endpoints
-All endpoints require an authenticated session (`401 UNAUTHENTICATED` otherwise). Checks execute in the Sprint 1 order: `401` session → `403` role/ownership/counter scope → `404` → `400` body/query → `409` rule. Consistent with `F-02`/`F-03`, a `CUSTOMER` receives `403 FORBIDDEN` for both foreign and non-existent `:id` paths.
+All endpoints require an authenticated session (`401 UNAUTHORIZED` otherwise). Checks execute in the Sprint 1 order: `401` session → `403` role/ownership/counter scope → `404` → `400` body/query → `409` rule. Consistent with `F-02`/`F-03`, a `CUSTOMER` receives `403 FORBIDDEN` for both foreign and non-existent `:id` paths.
 
 - `GET /api/menu`
   - **Roles:** `CUSTOMER`, `STAFF`, `ADMIN`
@@ -48,7 +48,7 @@ All endpoints require an authenticated session (`401 UNAUTHENTICATED` otherwise)
       ]
     }
     ```
-  - **Errors:** `400 VALIDATION_ERROR` (non-INT4 `categoryId`), `401 UNAUTHENTICATED`
+  - **Errors:** `400 VALIDATION_ERROR` (non-INT4 `categoryId`), `401 UNAUTHORIZED`
 
 - `GET /api/tickets/:id/items`
   - **Roles:** Owner `CUSTOMER`, assigned-counter `STAFF`, `ADMIN`
@@ -143,7 +143,7 @@ All endpoints require an authenticated session (`401 UNAUTHENTICATED` otherwise)
 | `STAFF` calls `/items` on a counter not in their `staff_counters` | `403 FORBIDDEN`, nothing changes |
 | Customer posts/deletes item when ticket is `SERVING` | `409 INVALID_STATE_TRANSITION`, items unchanged |
 | Any role posts/deletes item when ticket is `COMPLETED`, `NO_SHOW`, or `CANCELLED` | `409 INVALID_STATE_TRANSITION`, items unchanged |
-| Unauthenticated call to `/api/menu` or `/api/tickets/:id/items` | `401 UNAUTHENTICATED` |
+| Unauthenticated call to `/api/menu` or `/api/tickets/:id/items` | `401 UNAUTHORIZED` |
 
 ---
 

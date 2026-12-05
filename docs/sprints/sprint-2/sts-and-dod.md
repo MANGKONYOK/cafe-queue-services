@@ -19,7 +19,7 @@ The matrix below extends Sprint 1 (`TEST-01` to `TEST-25`) with all Sprint 2 aut
 | Tests | File |
 | :--- | :--- |
 | `TEST-26`, `TEST-27`, `TEST-28` | `server/tests/ticket-items.test.ts` |
-| `TEST-29` | `client/src/__tests__/TicketItems.test.tsx` |
+| `TEST-29` | `client/src/__tests__/OrderItems.test.tsx` |
 | `TEST-30`, `TEST-31`, `TEST-32` | `server/tests/audit-recall.test.ts` |
 | `TEST-33` | `client/src/__tests__/AuditRecall.test.tsx` |
 
