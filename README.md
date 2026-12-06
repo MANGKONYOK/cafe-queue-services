@@ -124,7 +124,9 @@ Design contracts and specifications live in [`docs/`](docs/):
 | [`docs/sprints/sprint-1/f03-staff-counter-lifecycle.md`](docs/sprints/sprint-1/f03-staff-counter-lifecycle.md) | `F-03` contract: assigned counter tabs, FIFO `call-next`, `serve`, `complete`, `no-show`, `cancel` (`AC-10`..`AC-12`, `AC-14`..`AC-15`). |
 | [`docs/sprints/sprint-1/f04-admin-counters.md`](docs/sprints/sprint-1/f04-admin-counters.md) | `F-04` contract (moved into Sprint 1 via `C-18`): create/edit/pause counters and manage `staff_counters` (`AC-17`..`AC-20`). |
 | [`docs/sprints/sprint-1/sts-and-dod.md`](docs/sprints/sprint-1/sts-and-dod.md) | Test matrix (`TEST-01`..`TEST-25`, `MC-01`), Red->Green TDD plan and Sprint 1 Definition of Done checklist. |
-| [`docs/traceability.md`](docs/traceability.md) | Master `FR`/`BR`/`NFR` -> `Feature` -> `AC` -> `TEST` matrix, coverage gaps and approved changes (`C-01`..`C-20`). |
+| [`docs/traceability.md`](docs/traceability.md) | Master `FR`/`BR`/`NFR` -> `Feature` -> `AC` -> `TEST` matrix, coverage gaps, approved changes (`C-01`..`C-24`) and the Final Delivery finding register (section 5.1). |
+| [`docs/final/release-notes-v3.0.0.md`](docs/final/release-notes-v3.0.0.md) | What `v3.0.0` adds since `v3.0.0-rc1`, release steps, known limitations, debt register. |
+| [`docs/final/uat-pack.md`](docs/final/uat-pack.md) | UAT script for the independent team on the deployed `v3.0.0` (19 cases). |
 
 ## 8. Workflow
 
