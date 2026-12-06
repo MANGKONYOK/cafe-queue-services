@@ -133,6 +133,20 @@ From the team test pass on `3ac1ed9`. Each fix had a failing test first, then th
 | `I-21` | Low | Playwright not in CI; npm not in Dependabot; `npm audit` advisories | issue #48 (this change) | issue #48 | Passed: TEST-64; CI job `test-and-docker`; `npm audit` 0 |
 | `I-22` | Low | Documentation does not match the code | issue #48 (this change) | issue #48 | Passed: document review (`grep` checks) |
 
+### 5.2 Tester gate findings (`N-01` to `N-08`, `R2-01`, `R2-02`)
+
+Gate run 1 on `570ab02` (6 Dec): FAIL on `N-01`. Fixed in #55 / PR #56 (`2b4e759` red, `cf6c902` fix). Gate run 2 on `05857bb`: PASS for `N-01`, `N-04`, `N-06`, `N-08`; two new Lows found, fixed in fix/57 (`ce63866` red, `8c1b5ee` fix). A focused re-test of `R2-01` and `R2-02` on the merged `staging` is the last gate step before the release PR.
+
+| Finding | Severity | Problem | Fix commit | PR | Re-test |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `N-01` | Medium | Parallel sign-ins bypass the `BR-17` limit | `cf6c902` | PR #56 | Passed: TEST-66 (repeated 5 times) |
+| `N-04` | Low | Restore after a staff no-show answers `RESTORE_WINDOW_CLOSED` | `cf6c902` | PR #56 | Passed: TEST-67 |
+| `N-06` | Low | SDS section 4 names a guard that does not exist | `cf6c902` | PR #56 | Passed: gate run 2 (every guard in SDS section 4 found in `server/src`) |
+| `N-08` | Low | Long text without spaces widens `/staff`, `/queue`, `/admin` | `cf6c902` | PR #56 | Passed: TEST-68 at 375, 768, 1280 px |
+| `N-02`, `N-03`, `N-05`, `N-07` | Low | See release notes section 3 | not fixed (known limitations) | — | Known limitation; unchanged in gate run 2 |
+| `R2-01` | Low | A successful sign-in in flight clears an active `BR-17` lock | `8c1b5ee` | fix/57 PR | Passed: TEST-69 |
+| `R2-02` | Low | `N-08` rule splits short words in the analytics table | `8c1b5ee` | fix/57 PR | Passed: TEST-70 at 375, 768, 1280 px |
+
 **Known limitations released with `v3.0.0`:** `I-13`: `aheadCount` and `estWaitMins` count `WAITING` tickets only, not guests being called or served, and there is no limit on how often a counter calls (decisions D-6, D-12). `npm audit` reports no open advisory in `server/`, `client/` or `e2e/` on `688bd8e`.
 
 ---
