@@ -362,7 +362,7 @@ All authorization checks are enforced server-side: the middleware `requireAuth` 
 | `POST/DELETE /api/tickets/:id/items*` (`F-05`) | `401` | Own ticket (`WAITING`/`CALLED` only) | Assigned counters (`WAITING`/`CALLED`/`SERVING`) | Allowed (`WAITING`/`CALLED`/`SERVING`) | `loadTicketFor` + `BR-13` |
 | `GET /api/tickets/:id/events` (`F-06`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
 | `POST /api/tickets/:id/recall` (`F-06`) | `401` | `403 Forbidden` | Assigned counters (`CALLED` only) | Allowed (`CALLED` only) | `requireRole(['STAFF', 'ADMIN'])` + `loadTicketFor` (`canOperate`) + `BR-14` |
-| `POST /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket (`COMPLETED` only, once) | `403 Forbidden` | `403 Forbidden` | `requireRole(['CUSTOMER'])` + `assertTicketOwner` + `BR-08` |
+| `POST /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket (`COMPLETED` only, once) | `403 Forbidden` | `403 Forbidden` | `requireRole(['CUSTOMER'])` + `loadTicketFor` + `BR-08` |
 | `GET /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
 | `GET /api/analytics/summary` (`F-08`) | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assignedCategoryIds` |
 
@@ -373,7 +373,7 @@ All authorization checks are enforced server-side: the middleware `requireAuth` 
 | Step | Behaviour |
 | :--- | :--- |
 | Credentials | Passwords are stored only as salted `bcrypt` hashes (cost 10). Login compares with `bcrypt.compare`; a wrong password and an unknown email return the same `401 INVALID_CREDENTIALS` message. No response, log or error contains a password or `password_hash`. |
-| Sign-in limit | `BR-17`: 5 failures for one email in 15 minutes lock it for 15 minutes (`429 TOO_MANY_ATTEMPTS`, `Retry-After`); counts are rows in `login_attempts`, cleared by a successful sign-in. |
+| Sign-in limit | `BR-17`: 5 failures for one email in 15 minutes lock it for 15 minutes (`429 TOO_MANY_ATTEMPTS`, `Retry-After`); counts are rows in `login_attempts`, cleared by a successful sign-in. Each attempt is counted in one statement before the password is checked, so parallel attempts cannot pass the limit together (issue #55, `N-01`). |
 | Session creation | On success the server calls `req.session.regenerate()` (prevents session fixation), stores `userId` and `loginAt` (the role is not stored: it is read from the database on every request), and `connect-pg-simple` writes the row to `user_sessions`. |
 | Cookie | `connect.sid`, signed with `SESSION_SECRET`, `httpOnly`, `SameSite=Lax`, `Secure` when `NODE_ENV=production`, `maxAge` 8 hours. The SPA is served from the same origin, so no CORS is needed. |
 | Expiry | A session is valid for 8 hours from login (absolute, `rolling: false`). An expired session is treated as no session (`401`); expired rows are pruned by `connect-pg-simple`. |

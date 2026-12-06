@@ -17,4 +17,5 @@ html,
 body {
   background: var(--color-mist);
   color: var(--color-ink);
+  overflow-wrap: anywhere; /* N-08 (NFR-05): a long word wraps instead of widening the page */
 }

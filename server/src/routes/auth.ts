@@ -6,7 +6,7 @@ import type { Pool } from "../db/pool.js";
 import { AppError, asyncHandler, tooManyAttempts } from "../errors.js";
 import { requireAuth, toAuthUser } from "../middleware/auth.js";
 import { publicUser } from "../services/access.js";
-import { clearFailedSignIns, lockedForSeconds, recordFailedSignIn } from "../services/login-limit.js";
+import { clearFailedSignIns, failedSignIn, reserveSignIn } from "../services/login-limit.js";
 import { SESSION_COOKIE, clearCookieOptions } from "../session.js";
 import { parse, text } from "../validation.js";
 
@@ -34,7 +34,7 @@ export function authRouter(config: Config, pool: Pool) {
     "/login",
     asyncHandler(async (req, res) => {
       const { email, password } = parse(loginBody, req.body);
-      const wait = await lockedForSeconds(pool, email);
+      const { wait, count } = await reserveSignIn(pool, email);
       if (wait > 0) {
         res.set("Retry-After", String(wait));
         throw tooManyAttempts(wait);
@@ -47,7 +47,7 @@ export function authRouter(config: Config, pool: Pool) {
       const row = rows[0];
       const ok = await bcrypt.compare(password, row?.password_hash ?? DUMMY_HASH);
       if (!row || !ok) {
-        await recordFailedSignIn(pool, email);
+        await failedSignIn(pool, email, count);
         throw invalidCredentials();
       }
       await clearFailedSignIns(pool, email);

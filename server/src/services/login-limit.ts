@@ -4,31 +4,38 @@ import type { Db } from "../db/pool.js";
 export const MAX_FAILED_SIGN_INS = 5;
 export const SIGN_IN_WINDOW_MINUTES = 15;
 
-/** Seconds until the email may try again; 0 when it is not locked. */
-export async function lockedForSeconds(db: Db, email: string): Promise<number> {
-  const { rows } = await db.query(
-    "SELECT ceil(extract(epoch FROM locked_until - now()))::int AS s FROM login_attempts WHERE email = $1 AND locked_until > now()",
-    [email],
-  );
-  return rows[0]?.s ?? 0;
-}
+const LOCK = `make_interval(mins => ${SIGN_IN_WINDOW_MINUTES})`;
 
-/** Counts a failure inside the current window; the failure that reaches the limit starts the lock. */
-export async function recordFailedSignIn(db: Db, email: string) {
+/** N-01: counts this attempt before the password is checked, in one statement, so parallel attempts cannot pass the limit together. */
+export async function reserveSignIn(db: Db, email: string): Promise<{ wait: number; count: number }> {
   const { rows } = await db.query(
     `INSERT INTO login_attempts (email, failed_count, window_start) VALUES ($1, 1, now())
      ON CONFLICT (email) DO UPDATE SET
-       failed_count = CASE WHEN login_attempts.window_start > now() - make_interval(mins => $2) THEN login_attempts.failed_count + 1 ELSE 1 END,
-       window_start = CASE WHEN login_attempts.window_start > now() - make_interval(mins => $2) THEN login_attempts.window_start ELSE now() END
-     RETURNING failed_count`,
-    [email, SIGN_IN_WINDOW_MINUTES],
+       failed_count = CASE WHEN login_attempts.locked_until > now() THEN login_attempts.failed_count
+                           WHEN login_attempts.window_start > now() - ${LOCK} THEN login_attempts.failed_count + 1 ELSE 1 END,
+       window_start = CASE WHEN login_attempts.locked_until > now() OR login_attempts.window_start > now() - ${LOCK}
+                           THEN login_attempts.window_start ELSE now() END
+     RETURNING failed_count, coalesce(ceil(extract(epoch FROM locked_until - now())), 0)::int AS wait`,
+    [email],
   );
-  if (rows[0].failed_count >= MAX_FAILED_SIGN_INS) {
-    await db.query(
-      "UPDATE login_attempts SET locked_until = now() + make_interval(mins => $2), failed_count = 0, window_start = now() WHERE email = $1",
-      [email, SIGN_IN_WINDOW_MINUTES],
-    );
-  }
+  const { failed_count: count, wait } = rows[0];
+  if (wait > 0) return { wait, count };
+  if (count > MAX_FAILED_SIGN_INS) return { wait: await lock(db, email), count };
+  return { wait: 0, count };
+}
+
+/** A checked attempt failed; the one that reaches the limit starts the lock. */
+export async function failedSignIn(db: Db, email: string, count: number) {
+  if (count >= MAX_FAILED_SIGN_INS) await lock(db, email);
+}
+
+async function lock(db: Db, email: string): Promise<number> {
+  await db.query(
+    `UPDATE login_attempts SET locked_until = now() + ${LOCK}, failed_count = 0, window_start = now()
+     WHERE email = $1 AND (locked_until IS NULL OR locked_until <= now())`,
+    [email],
+  );
+  return SIGN_IN_WINDOW_MINUTES * 60;
 }
 
 export async function clearFailedSignIns(db: Db, email: string) {
