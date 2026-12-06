@@ -114,7 +114,7 @@ export async function transition(
   });
 }
 
-// BR-16: a MISSED guest goes first in line, once, within 8 hours; callers sweep first, so a late one is NO_SHOW.
+// BR-16: a MISSED guest goes first in line, once, within 8 hours; callers sweep first, so a late one is NO_SHOW (N-04: only an expired window says so).
 export async function restoreTicket(pool: Pool, actorId: number, ticketId: number): Promise<void> {
   await withTx(pool, async (c) => {
     const cur = await c.query(
@@ -124,7 +124,7 @@ export async function restoreTicket(pool: Pool, actorId: number, ticketId: numbe
     );
     if (!cur.rowCount) throw notFound();
     const { status, missed_at, restore_count, expired } = cur.rows[0];
-    if (missed_at && restore_count === 0 && (expired || status === "NO_SHOW")) throw restoreWindowClosed();
+    if (missed_at && restore_count === 0 && expired) throw restoreWindowClosed();
     const { from, to } = TRANSITIONS.restore;
     if (!from.includes(status)) throw invalidTransition(status, to);
     await c.query(
