@@ -1,0 +1,49 @@
+import request from "supertest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { callNext, categoryId, join, makeTestApp, passwords, resetAndSeed, signInAs } from "./helpers.js";
+
+// Issue #55: tester gate run 1 (6 Dec, 570ab02) findings N-01 and N-04.
+const { app, pool } = makeTestApp();
+const as = signInAs(app);
+
+beforeEach(() => resetAndSeed(pool));
+afterAll(() => pool.end());
+
+const login = (email: string, password: string) => request(app).post("/api/auth/login").send({ email, password });
+const tally = (statuses: number[]) => statuses.reduce<Record<number, number>>((t, s) => ({ ...t, [s]: (t[s] ?? 0) + 1 }), {});
+
+describe("TEST-66 / N-01, BR-17: parallel sign-ins cannot pass the 5-failure limit", () => {
+  it("checks at most 5 of 40 parallel wrong passwords, then refuses the right one", async () => {
+    const burst = await Promise.all(Array.from({ length: 40 }, () => login("hongtae@omkoi.coffee", "wrong-password")));
+    const counts = tally(burst.map((r) => r.status));
+    expect(counts[401] ?? 0).toBeLessThanOrEqual(5);
+    expect(counts[429]).toBeGreaterThanOrEqual(35);
+    expect(Object.keys(counts).sort()).toEqual(["401", "429"]);
+    const right = await login("hongtae@omkoi.coffee", passwords.customer);
+    expect(right.status).toBe(429);
+  });
+
+  it("lets a right password inside a burst sign in only while fewer than 5 attempts were checked", async () => {
+    const burst = await Promise.all([
+      ...Array.from({ length: 39 }, () => login("hongtae@omkoi.coffee", "wrong-password")),
+      login("hongtae@omkoi.coffee", passwords.customer),
+    ]);
+    const checked = burst.filter((r) => r.status === 401 || r.status === 200).length;
+    expect(checked).toBeLessThanOrEqual(5);
+  });
+});
+
+describe("TEST-67 / N-04, BR-04, BR-16: restoring a ticket marked no-show is an illegal transition", () => {
+  it("answers 409 INVALID_STATE_TRANSITION, not RESTORE_WINDOW_CLOSED, a minute after the miss", async () => {
+    const SB = await categoryId(pool, "SLOW_BAR");
+    const t = await join(await as("boom@omkoi.coffee", "customer"), SB);
+    const barista = await as("barista@omkoi.coffee", "staff");
+    await callNext(barista, SB);
+    await pool.query("UPDATE queue_tickets SET called_at = now() - interval '2 minutes' WHERE id = $1", [t.id]);
+    expect((await barista.get(`/api/tickets/${t.id}`)).body.ticket.status).toBe("MISSED");
+    expect((await barista.post(`/api/tickets/${t.id}/no-show`).send({ noShowNote: "Left the cafe" })).status).toBe(200);
+    const res = await barista.post(`/api/tickets/${t.id}/restore`).send({});
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("INVALID_STATE_TRANSITION");
+  });
+});
