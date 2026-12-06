@@ -1,5 +1,6 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { clearFailedSignIns } from "../src/services/login-limit.js";
 import { callNext, categoryId, join, makeTestApp, passwords, resetAndSeed, signInAs } from "./helpers.js";
 
 // Issue #55: tester gate run 1 (6 Dec, 570ab02) findings N-01 and N-04.
@@ -45,5 +46,20 @@ describe("TEST-67 / N-04, BR-04, BR-16: restoring a ticket marked no-show is an 
     const res = await barista.post(`/api/tickets/${t.id}/restore`).send({});
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("INVALID_STATE_TRANSITION");
+  });
+});
+
+describe("TEST-69 / R2-01, BR-17: a successful sign-in does not clear a lock that is still active", () => {
+  it("keeps the lock when a sign-in that started before the lock succeeds", async () => {
+    await pool.query("INSERT INTO login_attempts (email, failed_count, window_start, locked_until) VALUES ('hongtae@omkoi.coffee', 0, now(), now() + interval '15 minutes')");
+    await clearFailedSignIns(pool, "hongtae@omkoi.coffee");
+    const { rows } = await pool.query("SELECT locked_until > now() AS locked FROM login_attempts WHERE email = 'hongtae@omkoi.coffee'");
+    expect(rows[0]?.locked).toBe(true);
+  });
+
+  it("still clears the counts of an email that is not locked", async () => {
+    await pool.query("INSERT INTO login_attempts (email, failed_count, window_start) VALUES ('hongtae@omkoi.coffee', 3, now())");
+    await clearFailedSignIns(pool, "hongtae@omkoi.coffee");
+    expect((await pool.query("SELECT count(*)::int AS n FROM login_attempts")).rows[0].n).toBe(0);
   });
 });
