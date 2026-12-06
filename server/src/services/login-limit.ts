@@ -38,6 +38,7 @@ async function lock(db: Db, email: string): Promise<number> {
   return SIGN_IN_WINDOW_MINUTES * 60;
 }
 
+/** A successful sign-in clears the counts, but never an active lock set by parallel attempts (R2-01). */
 export async function clearFailedSignIns(db: Db, email: string) {
-  await db.query("DELETE FROM login_attempts WHERE email = $1", [email]);
+  await db.query("DELETE FROM login_attempts WHERE email = $1 AND (locked_until IS NULL OR locked_until <= now())", [email]);
 }

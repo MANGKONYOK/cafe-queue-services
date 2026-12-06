@@ -43,7 +43,7 @@ test("TEST-70 / R2-02, NFR-05: analytics counter table headers and numbers stay 
           range.setStart(node, m.index ?? 0);
           range.setEnd(node, (m.index ?? 0) + m[0].length);
           const lines = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
-          if (lines.length > 1 && new Set(lines.map((r) => Math.round(r.top))).size > 1) found.push(m[0] + " " + JSON.stringify(lines.map((r) => [Math.round(r.top), Math.round(r.width)])));
+          if (lines.length > 1 && new Set(lines.map((r) => Math.round(r.top))).size > 1) found.push(m[0]);
         }
       }
     }
