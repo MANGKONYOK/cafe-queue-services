@@ -1,6 +1,5 @@
-import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { categoryId, createCustomers, eventsOf, loginAs, makeTestApp, passwords, resetAndSeed, setTicketStatus, ticketRow } from "./helpers.js";
+import { categoryId, createCustomers, eventsOf, join, loginAs, makeTestApp, passwords, resetAndSeed, setTicketStatus, signInAs, ticketRow } from "./helpers.js";
 
 const { app, pool } = makeTestApp();
 let SB: number, EB: number;
@@ -12,9 +11,7 @@ beforeEach(async () => {
 });
 afterAll(() => pool.end());
 
-const as = (email: string, kind: keyof typeof passwords) => loginAs(app, email, passwords[kind]).then((r) => r.agent);
-const join = async (agent: request.Agent, categoryId: number) =>
-  (await agent.post("/api/tickets").send({ categoryId, partySize: 2 })).body.ticket;
+const as = signInAs(app);
 
 describe("TEST-10 / AC-10, BR-04: staff happy path call-next -> serve -> complete", () => {
   it("moves EB-001 through CALLED, SERVING and COMPLETED with timestamps, staff and events", async () => {

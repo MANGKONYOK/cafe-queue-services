@@ -24,7 +24,7 @@ export const isLegal = (from: TicketStatus, to: TicketStatus) => LEGAL[from].inc
 
 const into = (to: TicketStatus) => ({ from: STATUSES.filter((s) => isLegal(s, to)), to });
 
-export type Action = "call" | "serve" | "complete" | "noShow" | "cancel" | "miss" | "restore";
+type Action = "call" | "serve" | "complete" | "noShow" | "cancel" | "miss" | "restore";
 
 /** Each staff action and the statuses it may start from, derived from LEGAL. */
 export const TRANSITIONS: Record<Action, { from: TicketStatus[]; to: TicketStatus }> = {

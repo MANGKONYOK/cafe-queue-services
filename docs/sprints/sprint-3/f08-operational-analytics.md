@@ -4,7 +4,7 @@
 **Owning Requirements:** `FR-10`, `BR-09`, `NFR-05`  
 **Dependencies:** `F-03` (ticket lifecycle timestamps), `F-06` (audit/recall metrics), `F-07` (`ticket_feedback` ratings). **No new migration.**  
 **Delivery Schedule Note:** *Fully contracted here for Deliverable 2 Part C; scheduled for implementation and verification in Final Delivery (13 Dec 2026).*  
-**Contract Version:** 1.0 (see section 9)
+**Contract Version:** 1.1 (see section 9)
 
 ---
 
@@ -24,10 +24,10 @@ Feature `F-08` gives baristas and the Station Manager an operational analytics v
 
 ### 2.1 API Endpoints
 - `GET /api/analytics/summary`
-  - **Roles:** `STAFF` (assigned counters only), `ADMIN` (all counters). `CUSTOMER` receives `403 FORBIDDEN`; unauthenticated receives `401 UNAUTHENTICATED`.
+  - **Roles:** `STAFF` (assigned counters only), `ADMIN` (all counters). `CUSTOMER` receives `403 FORBIDDEN`; unauthenticated receives `401 UNAUTHORIZED`.
   - **Query Parameters:**
-    - `from` (optional ISO date `YYYY-MM-DD` or ISO timestamp; empty string treated as omitted)
-    - `to` (optional ISO date `YYYY-MM-DD` or ISO timestamp; empty string treated as omitted; must satisfy `from <= to`)
+    - `from` (optional ISO date `YYYY-MM-DD` or ISO timestamp; empty string treated as omitted; `range.from` returns `null` when omitted)
+    - `to` (optional ISO date `YYYY-MM-DD` or ISO timestamp; empty string treated as omitted; `range.to` returns `null` when omitted; must satisfy `from <= to`)
   - **Success `200 OK`:**
     ```json
     {
@@ -71,22 +71,23 @@ Feature `F-08` gives baristas and the Station Manager an operational analytics v
       ]
     }
     ```
-  - **Errors:** `400 VALIDATION_ERROR` (malformed `from`/`to` date or `from > to`), `401 UNAUTHENTICATED`, `403 FORBIDDEN` (`CUSTOMER`)
+  - **Errors:** `400 VALIDATION_ERROR` (malformed `from`/`to` date or `from > to`), `401 UNAUTHORIZED`, `403 FORBIDDEN` (`CUSTOMER`)
 
 ### 2.2 Data Contract & Metric Formulas
 - **Schema & Migrations:** **No new migration or database table required.** Aggregates directly over `service_categories`, `queue_tickets`, `staff_counters`, and `ticket_feedback`.
 - **Metric Definitions:**
+  - `activeCount`: count of tickets in `ACTIVE_STATUSES` (`WAITING`, `CALLED`, `SERVING`, `MISSED` per `C-24`) so `completedCount + noShowCount + cancelledCount + activeCount === totalTickets` (overdue calls are swept first).
   - `avgWaitMins`: `ROUND(AVG(EXTRACT(EPOCH FROM (called_at - created_at)) / 60.0)::numeric, 1)` over tickets where `called_at IS NOT NULL` (`null` when 0 called tickets).
   - `avgServiceMins`: `ROUND(AVG(EXTRACT(EPOCH FROM (completed_at - serving_started_at)) / 60.0)::numeric, 1)` over tickets where `serving_started_at IS NOT NULL AND completed_at IS NOT NULL` (`null` when 0 completed tickets).
   - `noShowRatePct`: `ROUND(no_show_count * 100.0 / NULLIF(completed_count + no_show_count, 0), 1)` (`0.0` when `completed_count + no_show_count = 0`).
   - `avgRating`: `ROUND(AVG(tf.rating)::numeric, 1)` (`null` when `ratingCount = 0`).
-  - `hourlyThroughput`: count of tickets grouped by `EXTRACT(HOUR FROM created_at)` ordered `hour ASC` (empty array `[]` when no matching tickets).
+  - `hourlyThroughput`: count of tickets grouped by `EXTRACT(HOUR FROM created_at AT TIME ZONE 'UTC')` ordered `hour ASC` (empty array `[]` when no matching tickets).
 
 ---
 
 ## 3. Business Rules & Validation
 - **Role & Counter Scope (`BR-09`):** `CUSTOMER` is strictly denied (`403 FORBIDDEN`). `STAFF` queries include `category_id IN (assignedCategoryIds)`; if a `STAFF` member has 0 assigned counters, returns zeroed station totals, empty `byCategory: []`, and `hourlyThroughput: []`. `ADMIN` sees all counters.
-- **Date Range Integrity:** Both `from` and `to` are validated before querying PostgreSQL; when `to` is a `YYYY-MM-DD` date string, it includes the full calendar day up to `23:59:59.999` UTC/offset. `from > to` returns `400 VALIDATION_ERROR`.
+- **Date Range Integrity:** Both `from` and `to` are validated before querying PostgreSQL; when `to` is a `YYYY-MM-DD` date string, bounds use UTC `[from 00:00:00Z, to + 1 day 00:00:00Z)` so the full UTC calendar day is included. `from > to` returns `400 VALIDATION_ERROR`.
 - **Zero-Safe Division:** Empty tables or date ranges with zero matching tickets must never fail with division-by-zero (`NaN`/`Infinity`/SQL 500); counts return `0` and averages return `null`.
 
 ---
@@ -99,7 +100,7 @@ Feature `F-08` gives baristas and the Station Manager an operational analytics v
 | `STAFF` assigned to `SB` & `EB` calls `/summary` when `DL` & `RC` also have tickets | `200 OK`; `station` and `byCategory` include `SB` & `EB` only (never `DL`/`RC`) |
 | `from=invalid` or `from=2026-12-10&to=2026-12-01` | `400 VALIDATION_ERROR` |
 | Empty date window (`from=2099-01-01&to=2099-01-02`) or 0 rated tickets | `200 OK`; `totalTickets: 0`, `noShowRatePct: 0`, `avgWaitMins: null`, `avgServiceMins: null`, `avgRating: null`, `hourlyThroughput: []` |
-| Unauthenticated request | `401 UNAUTHENTICATED` |
+| Unauthenticated request | `401 UNAUTHORIZED` |
 
 ---
 
@@ -155,3 +156,4 @@ Unauthenticated requests receive `401`.
 | Version | Date | Commit | Author | Change |
 | :--- | :--- | :--- | :--- | :--- |
 | 1.0 | 2026-11-23 | issue #23 (F-08 contract, before code) | @MANGKONYOK | Initial Sprint 3 contract for operational analytics (`FR-10`, `BR-09`, `AC-31`–`AC-33`, `TEST-37`–`TEST-38`). Contracted in Deliverable 2; scheduled for Final Delivery by 13 Dec 2026. |
+| 1.1 | 2026-11-30 | issue #41 (F-08 contract alignment) | @MANGKONYOK | Clarify `activeCount` includes `MISSED` (`ACTIVE_STATUSES` per `C-24`), `range` uses `null` when omitted, and `YYYY-MM-DD` / hourly buckets use UTC boundaries. |

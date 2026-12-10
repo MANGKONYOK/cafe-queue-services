@@ -1,6 +1,6 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { categoryId, loginAs, makeTestApp, passwords, resetAndSeed, ticketRow } from "./helpers.js";
+import { categoryId, loginAs, makeTestApp, passwords, resetAndSeed, signInAs, ticketRow } from "./helpers.js";
 
 const { app, pool } = makeTestApp();
 let SB: number, DL: number;
@@ -12,7 +12,7 @@ beforeEach(async () => {
 });
 afterAll(() => pool.end());
 
-const as = (email: string, kind: keyof typeof passwords) => loginAs(app, email, passwords[kind]).then((r) => r.agent);
+const as = signInAs(app);
 const admin = () => as("admin@omkoi.coffee", "admin");
 const userId = async (email: string) => (await pool.query("SELECT id FROM users WHERE email = $1", [email])).rows[0].id as number;
 const staffOf = async (categoryId: number) =>

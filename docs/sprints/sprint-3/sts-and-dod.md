@@ -36,10 +36,10 @@ The matrix below specifies automated verification cases (`TEST-34` to `TEST-38`)
 ## 3. Sprint 3 Definition of Done (DoD) Checklist
 
 ### 3.1 Deliverable 2 Checkpoint Scope (Due 29 Nov 2026)
-- [ ] **Contracts Complete:** Both `f07-customer-tasting-rating.md` and `f08-operational-analytics.md` and this STS/DoD are merged on `staging` (`#23`).
-- [ ] **`F-07` Implemented with TDD:** Migration `006_ticket_feedback.sql`, `POST/GET /api/tickets/:id/feedback`, `/queue` & `/staff` rating UI, and `TEST-34`–`TEST-36` pass with RED/GREEN commits preserved (`#26`).
-- [ ] **Integrated Candidate Released (`v3.0.0-rc1`):** Sprint 1 + Sprint 2 + `F-07` pass CI (`test-and-docker`), deploy to Cloud Run via `deploy.yml`, and verify live persistence without breaking Sprint 1 behavior.
+- [x] **Contracts Complete:** Both `f07-customer-tasting-rating.md` and `f08-operational-analytics.md` and this STS/DoD are merged on `staging` (`#23`).
+- [x] **`F-07` Implemented with TDD:** Migration `006_ticket_feedback.sql`, `POST/GET /api/tickets/:id/feedback`, `/queue` & `/staff` rating UI, and `TEST-34`–`TEST-36` pass with RED/GREEN commits preserved (`#26`). *Done: PR #38.*
+- [x] **Integrated Candidate Released (`v3.0.0-rc1`):** Sprint 1 + Sprint 2 + `F-07` pass CI (`test-and-docker`), deploy to Cloud Run via `deploy.yml`, and verify live persistence without breaking Sprint 1 behavior. *Done: PR #40, `5c1f91a`.*
 
 ### 3.2 Final Delivery Scope (Due 13 Dec 2026)
-- [ ] **`F-08` Implemented with TDD:** `GET /api/analytics/summary`, `/analytics` UI, and `TEST-37`–`TEST-38` pass (`0` failures, `0` skipped).
-- [ ] **Hardening, UAT & Final Video:** All Lab 6/7 UAT defects resolved and re-tested, responsive/E2E verification complete on the final `main` release tag, and 4-minute demo video delivered.
+- [x] **`F-08` Implemented with TDD:** `GET /api/analytics/summary`, `/analytics` UI, and `TEST-37`–`TEST-38` pass (`0` failures, `0` skipped). *Done: PR #43 (`dd924dd`); browser journey `TEST-64` (PR #53).*
+- [ ] **Hardening, UAT & Final Video:** All Lab 6/7 UAT defects resolved and re-tested, responsive/E2E verification complete on the final `main` release tag, and 4-minute demo video delivered. *Open: the 22 findings are fixed and re-tested (`docs/traceability.md` 5.1); UAT (`docs/final/uat-pack.md`), the `v3.0.0` tag and the video follow the release.*

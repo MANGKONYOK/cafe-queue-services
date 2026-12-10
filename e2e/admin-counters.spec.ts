@@ -22,6 +22,6 @@ test("TEST-25 (browser) / AC-18, F-04: the admin resumes and pauses a counter; t
   await expect(rc).toContainText("PAUSED");
   await guest.reload();
   await expect(guest.getByRole("button", { name: "Join RC queue" })).toHaveCount(0);
-  await expect(guest.getByText("Paused - not taking new guests right now.")).toBeVisible();
+  await expect(guest.getByText("Closed to new guests")).toBeVisible();
   await guestContext.close();
 });

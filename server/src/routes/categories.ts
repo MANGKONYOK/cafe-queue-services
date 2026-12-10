@@ -2,29 +2,19 @@ import { Router } from "express";
 import { z } from "zod";
 import type { Pool } from "../db/pool.js";
 import { withTx } from "../db/tx.js";
-import { AppError, PG_INT_MAX, asyncHandler, forbidden, notFound, parseId, validationError, zodFields } from "../errors.js";
+import { asyncHandler, duplicateCategory, forbidden, notFound, validationError } from "../errors.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { canOperate } from "../services/access.js";
-import { callNext, findTicket, toTicket } from "../services/tickets.js";
+import { callNext } from "../services/lifecycle.js";
+import { ticketById } from "../services/tickets.js";
+import { PG_INT_MAX, optionalText, parse, pathId, requiredText } from "../validation.js";
 
-const callNextBody = z.object({
-  counterName: z
-    .string()
-    .trim()
-    .max(50, "counterName must be at most 50 characters.")
-    .nullish()
-    .transform((v) => (v ? v : null)),
-});
+const callNextBody = z.object({ counterName: optionalText("counterName", 50) });
 
 // F-04 / BR-11: counter fields and their limits.
 const fields = {
-  name: z.string({ error: "name is required." }).trim().min(3, "name must be 3-120 characters.").max(120, "name must be 3-120 characters."),
-  description: z
-    .string()
-    .trim()
-    .max(500, "description must be at most 500 characters.")
-    .nullish()
-    .transform((v) => (v ? v : null)),
+  name: requiredText("name", 3, 120),
+  description: optionalText("description", 500),
   estMinsPerTicket: z.number({ error: "estMinsPerTicket must be an integer from 1 to 240." }).int().min(1).max(240),
   isOpen: z.boolean({ error: "isOpen must be true or false." }),
 };
@@ -38,7 +28,7 @@ const createBody = z.object({
   isOpen: fields.isOpen.default(true),
 });
 const patchBody = z
-  .object({ name: fields.name, description: fields.description, estMinsPerTicket: fields.estMinsPerTicket, isOpen: fields.isOpen })
+  .object(fields)
   .partial()
   .strict()
   .refine((b) => Object.keys(b).length > 0, {
@@ -50,8 +40,6 @@ const staffBody = z.object({
     .array(z.number().int().positive().max(PG_INT_MAX), { error: "staffIds must be an array of staff ids." })
     .refine((ids) => new Set(ids).size === ids.length, "staffIds must not repeat."),
 });
-
-const duplicateCategory = () => new AppError(409, "DUPLICATE_CATEGORY", "A counter with this code or prefix already exists.");
 
 const SELECT_CATEGORY = `
   SELECT c.id, c.code, c.name, c.prefix, c.description, c.est_mins_per_ticket, c.is_open,
@@ -69,13 +57,8 @@ const toCategory = (r: Record<string, any>) => ({
   waitingCount: r.waiting_count,
 });
 
-const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
-  const r = schema.safeParse(value ?? {});
-  if (!r.success) throw validationError(zodFields(r.error.issues));
-  return r.data;
-};
-
-const categoryIdParam = parseId;
+/** BR-11: a unique code, prefix or name (any case, migration 010) is a 409, not a 500. */
+const isDuplicate = (err: unknown) => (err as { code?: string }).code === "23505";
 
 const PATCH_COLUMNS: Record<string, string> = {
   name: "name",
@@ -86,8 +69,7 @@ const PATCH_COLUMNS: Record<string, string> = {
 
 export function categoriesRouter(pool: Pool) {
   const router = Router();
-  const findCategory = async (id: number | null) =>
-    id ? (await pool.query(`${SELECT_CATEGORY} WHERE c.id = $1`, [id])).rows[0] : undefined;
+  const findCategory = async (id: number) => (await pool.query(`${SELECT_CATEGORY} WHERE c.id = $1`, [id])).rows[0];
 
   // FR-02: read-only directory for every signed-in role, with the queue length (C-19).
   router.get(
@@ -114,7 +96,7 @@ export function categoriesRouter(pool: Pool) {
         );
         res.status(201).json({ category: toCategory(await findCategory(rows[0].id)) });
       } catch (err) {
-        if ((err as { code?: string }).code === "23505") throw duplicateCategory();
+        if (isDuplicate(err)) throw duplicateCategory();
         throw err;
       }
     }),
@@ -126,7 +108,7 @@ export function categoriesRouter(pool: Pool) {
     requireAuth(pool),
     requireRole("ADMIN"),
     asyncHandler(async (req, res) => {
-      const id = categoryIdParam(req.params.id);
+      const id = pathId(req.params.id);
       if (!(await findCategory(id))) throw notFound();
       const body = req.body ?? {};
       for (const fixed of ["code", "prefix"]) {
@@ -136,25 +118,30 @@ export function categoriesRouter(pool: Pool) {
       const sets: string[] = [];
       const params: unknown[] = [id];
       for (const [key, value] of Object.entries(b)) sets.push(`${PATCH_COLUMNS[key]} = $${params.push(value)}`);
-      await pool.query(`UPDATE service_categories SET ${sets.join(", ")}, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, params);
+      await pool
+        .query(`UPDATE service_categories SET ${sets.join(", ")}, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, params)
+        .catch((err) => {
+          throw isDuplicate(err) ? duplicateCategory() : err;
+        });
       res.json({ category: toCategory(await findCategory(id)) });
     }),
   );
 
-  // FR-08 / BR-09: replace the set of STAFF accounts operating this counter.
+  // FR-08 / BR-09: replace the set of STAFF accounts operating this counter; I-05: one save at a time per counter.
   router.put(
     "/:id/staff",
     requireAuth(pool),
     requireRole("ADMIN"),
     asyncHandler(async (req, res) => {
-      const id = categoryIdParam(req.params.id);
+      const id = pathId(req.params.id);
       if (!(await findCategory(id))) throw notFound();
       const { staffIds } = parse(staffBody, req.body);
-      if (staffIds.length) {
-        const { rowCount } = await pool.query("SELECT 1 FROM users WHERE id = ANY($1) AND role = 'STAFF'", [staffIds]);
-        if (rowCount !== staffIds.length) throw validationError({ staffIds: "Every id must belong to a STAFF account." });
-      }
       await withTx(pool, async (c) => {
+        await c.query("SELECT 1 FROM service_categories WHERE id = $1 FOR NO KEY UPDATE", [id]);
+        if (staffIds.length) {
+          const { rowCount } = await c.query("SELECT 1 FROM users WHERE id = ANY($1) AND role = 'STAFF'", [staffIds]);
+          if (rowCount !== staffIds.length) throw validationError({ staffIds: "Every id must belong to a STAFF account." });
+        }
         await c.query("DELETE FROM staff_counters WHERE category_id = $1", [id]);
         if (staffIds.length) {
           await c.query("INSERT INTO staff_counters (staff_id, category_id) SELECT unnest($1::int[]), $2", [staffIds, id]);
@@ -171,14 +158,12 @@ export function categoriesRouter(pool: Pool) {
     requireRole("STAFF", "ADMIN"),
     asyncHandler(async (req, res) => {
       const user = req.user!;
-      const id = categoryIdParam(req.params.id);
-      if (!id) throw user.role === "ADMIN" ? notFound() : forbidden();
+      const id = pathId(req.params.id);
       if (!(await canOperate(pool, user, id))) throw forbidden(); // staff on an unassigned (or unknown) counter
       if (!(await findCategory(id))) throw notFound();
-      const parsed = callNextBody.safeParse(req.body ?? {});
-      if (!parsed.success) throw validationError(zodFields(parsed.error.issues));
-      const ticketId = await callNext(pool, user.id, id, parsed.data.counterName);
-      res.json({ ticket: toTicket((await findTicket(pool, ticketId))!) });
+      const { counterName } = parse(callNextBody, req.body);
+      const ticketId = await callNext(pool, user.id, id, counterName);
+      res.json({ ticket: await ticketById(pool, ticketId) });
     }),
   );
 

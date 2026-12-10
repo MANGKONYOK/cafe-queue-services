@@ -1,21 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
-import { categories, fakeApi, ticket } from "./fakeApi";
+import { barista, categories, fakeApi, renderAt, ticket } from "./fakeApi";
 
-const barista = { id: 2, email: "barista@omkoi.coffee", fullName: "Khun Noble", role: "STAFF", assignedCategoryIds: [1, 2] };
-
-const renderStaff = () =>
-  render(
-    <MemoryRouter initialEntries={["/staff"]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
+const renderStaff = () => renderAt("/staff");
 
 describe("TEST-14 / AC-10, NFR-05: staff counter console (component, mocked API)", () => {
   it("shows tabs for assigned counters only and runs call next -> serve -> complete", async () => {

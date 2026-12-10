@@ -1,21 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
-import { categories, fakeApi, ticket } from "./fakeApi";
+import { boom, categories, fakeApi, renderAt, ticket } from "./fakeApi";
 
-const boom = { id: 4, email: "boom@omkoi.coffee", fullName: "Boom", role: "CUSTOMER" };
-
-const renderQueue = () =>
-  render(
-    <MemoryRouter initialEntries={["/queue"]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
+const renderQueue = () => renderAt("/queue");
 
 describe("TEST-13 / AC-04, NFR-05: customer queue portal (component, mocked API)", () => {
   it("shows the loading state while the queue is being fetched", async () => {
@@ -52,7 +40,7 @@ describe("TEST-13 / AC-04, NFR-05: customer queue portal (component, mocked API)
     expect(within(card).getByText("WAITING")).toBeInTheDocument();
     expect(within(card).getByText(/0 ahead/)).toBeInTheDocument();
     expect(joined).toEqual({ categoryId: 1, partySize: 3, specialRequests: null });
-    expect(screen.getByText("You're in this queue.")).toBeInTheDocument();
+    expect(screen.getByText("In queue")).toBeInTheDocument();
   });
 
   it("disables joining a paused counter and shows the server's 409 message in a banner", async () => {
@@ -68,7 +56,7 @@ describe("TEST-13 / AC-04, NFR-05: customer queue portal (component, mocked API)
     renderQueue();
     const roastery = (await screen.findByText(categories[3].name)).closest("article")!;
     expect(within(roastery).queryByRole("button")).toBeNull();
-    expect(within(roastery).getByText(/Paused/)).toBeInTheDocument();
+    expect(within(roastery).getByText("Closed to new guests")).toBeInTheDocument();
 
     const espresso = screen.getByText(categories[1].name).closest("article")!;
     await userEvent.click(within(espresso).getByRole("button", { name: "Join EB queue" }));

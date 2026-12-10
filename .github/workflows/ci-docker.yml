@@ -1,6 +1,4 @@
-# CI & Docker Build quality gate (Lab 5 - R-05, C-01)
-# Runs on every Pull Request to staging/main and can be called via workflow_call
-# by deploy.yml so deployments only proceed after all checks pass.
+# PR quality gate (R-05, C-01); deploy.yml also calls it, so a deploy runs only after every check passes.
 
 name: CI & Docker Build
 
@@ -88,6 +86,23 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+
+      # I-21: the browser journeys (TEST-19, TEST-25, TEST-64) at 375, 768 and 1280 px gate every PR; a failure fails this job.
+      - name: End-to-end journeys in Chrome (Playwright)
+        working-directory: ./e2e
+        env:
+          TEST_DATABASE_URL: postgresql://omkoi_ci@localhost:5432/omkoi_queue_test
+        run: |
+          npm ci
+          npx playwright test
+
+      - name: Keep Playwright traces of a failed journey
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: e2e/test-results/
+          retention-days: 7
 
       - name: Verify Unified Production Dockerfile Build
         run: docker build -t omkoi-queue:ci .

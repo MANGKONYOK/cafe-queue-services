@@ -1,11 +1,8 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { categoryId, eventsOf, loginAs, makeTestApp, passwords, resetAndSeed, ticketRow } from "./helpers.js";
+import { callNext as callNextAt, categoryId, eventsOf, join, makeTestApp, resetAndSeed, signInAs, ticketRow } from "./helpers.js";
 
-/**
- * F-06 (Sprint 2): audit trail read API and barista recall (FR-09, BR-14).
- * Contract: docs/sprints/sprint-2/f06-audit-trail-and-recall.md, TEST-30 to TEST-32.
- */
+/** F-06 (FR-09, BR-14): TEST-30 to TEST-32; contract docs/sprints/sprint-2/f06-audit-trail-and-recall.md. */
 const { app, pool } = makeTestApp();
 let SB: number, EB: number, DL: number;
 
@@ -15,11 +12,8 @@ beforeEach(async () => {
 });
 afterAll(() => pool.end());
 
-const as = (email: string, kind: keyof typeof passwords) => loginAs(app, email, passwords[kind]).then((r) => r.agent);
-const join = async (agent: request.Agent, category: number) =>
-  (await agent.post("/api/tickets").send({ categoryId: category, partySize: 2 })).body.ticket;
-const callNext = (agent: request.Agent, category: number) =>
-  agent.post(`/api/categories/${category}/call-next`).send({ counterName: "Slow Bar 1" });
+const as = signInAs(app);
+const callNext = (agent: request.Agent, category: number) => callNextAt(agent, category, "Slow Bar 1");
 
 describe("TEST-30 / AC-25, FR-09: the audit trail is chronological and names the actor", () => {
   it("returns the four lifecycle events to the owner and to the assigned barista", async () => {

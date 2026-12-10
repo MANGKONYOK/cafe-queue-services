@@ -2,7 +2,7 @@ import { z } from "zod";
 import { DEFAULT_POOL_MAX } from "./db/pool.js";
 
 /** The value `.env.example` ships with; never acceptable in production (NFR-02). */
-export const PLACEHOLDER = "change-me";
+const PLACEHOLDER = "change-me";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),

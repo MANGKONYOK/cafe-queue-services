@@ -45,7 +45,7 @@ Checks run in Sprint 1 order: `401` session → `403` role/ownership/counter sco
     ```
   - **Errors:**
     - `400 VALIDATION_ERROR` (`rating` not an integer `1..5`, or trimmed `comment` > `500` chars)
-    - `401 UNAUTHENTICATED`
+    - `401 UNAUTHORIZED`
     - `403 FORBIDDEN` (`STAFF`, `ADMIN`, or foreign/missing ticket for `CUSTOMER`)
     - `409 INVALID_STATE_TRANSITION` (ticket status is not `COMPLETED`)
     - `409 DUPLICATE_FEEDBACK` (feedback already exists for `:id`)
@@ -53,7 +53,7 @@ Checks run in Sprint 1 order: `401` session → `403` role/ownership/counter sco
 - `GET /api/tickets/:id/feedback`
   - **Roles:** Owner `CUSTOMER`, assigned-counter `STAFF`, `ADMIN`
   - **Success `200 OK`:** `{ "feedback": { "id": 1, "ticketId": 4, "customerId": 4, "rating": 5, "comment": "...", "createdAt": "..." } }` or `{ "feedback": null }` if none submitted yet.
-  - **Errors:** `400 VALIDATION_ERROR` (non-INT4 `:id`), `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND` (`STAFF`/`ADMIN` only)
+  - **Errors:** `400 VALIDATION_ERROR` (non-INT4 `:id`), `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND` (`STAFF`/`ADMIN` only)
 
 - **Ticket Response Addition (`toTicket`):**
   - Additive nullable field `feedback: { rating: number; comment: string | null; createdAt: string } | null` on ticket objects returned by `GET /api/tickets/my`, `GET /api/tickets`, and `GET /api/tickets/:id`.
@@ -95,7 +95,7 @@ Checks run in Sprint 1 order: `401` session → `403` role/ownership/counter sco
 | Other `CUSTOMER` calls `POST` or `GET /feedback` | `403 FORBIDDEN` (`BR-06`) |
 | `STAFF` or `ADMIN` calls `POST /feedback` | `403 FORBIDDEN` |
 | Unassigned `STAFF` calls `GET /feedback` | `403 FORBIDDEN` (`BR-09`) |
-| Unauthenticated call | `401 UNAUTHENTICATED` |
+| Unauthenticated call | `401 UNAUTHORIZED` |
 
 ---
 

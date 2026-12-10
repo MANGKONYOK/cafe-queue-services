@@ -1,13 +1,8 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { categoryId, createCustomers, eventsOf, loginAs, makeTestApp, passwords, resetAndSeed, ticketRow } from "./helpers.js";
+import { callNext as callNextAt, categoryId, createCustomers, eventsOf, join as joinAt, loginAs, makeTestApp, passwords, resetAndSeed, signInAs, ticketRow } from "./helpers.js";
 
-/**
- * Issue #28 (minor-docs 3.6): missed ticket and recovery.
- * BR-15: a CALLED ticket with no Start serving within 60 s becomes MISSED (applied lazily on the next request).
- * BR-16: assigned staff/admin restore a MISSED ticket once, within 8 h, to the front of the queue.
- * The clock is moved by rewriting called_at / missed_at, so no test waits for real time.
- */
+/** #28, BR-15 / BR-16: missed and restore; the clock moves by rewriting called_at / missed_at, never by waiting. */
 const { app, pool } = makeTestApp();
 let SB: number;
 
@@ -18,10 +13,9 @@ beforeEach(async () => {
 });
 afterAll(() => pool.end());
 
-const as = (email: string, kind: keyof typeof passwords) => loginAs(app, email, passwords[kind]).then((r) => r.agent);
-const join = async (agent: request.Agent, category = SB) =>
-  (await agent.post("/api/tickets").send({ categoryId: category, partySize: 2 })).body.ticket;
-const callNext = (agent: request.Agent, category = SB) => agent.post(`/api/categories/${category}/call-next`).send({});
+const as = signInAs(app);
+const join = (agent: request.Agent, category = SB) => joinAt(agent, category);
+const callNext = (agent: request.Agent, category = SB) => callNextAt(agent, category);
 /** Moves the call back in time, as if `secs` seconds had passed since Call next. */
 const calledSecondsAgo = (id: number, secs: number) =>
   pool.query(`UPDATE queue_tickets SET called_at = now() - make_interval(secs => $2) WHERE id = $1`, [id, secs]);

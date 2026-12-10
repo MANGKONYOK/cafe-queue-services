@@ -1,20 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ACTIVE, api, ApiError, type Category, type Ticket, type TicketStatus } from "../api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../api";
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
-import { AuditHistory } from "../components/AuditHistory";
-import { RatingDisplay } from "../components/Feedback";
-import { Countdown, timeOfDay } from "../components/Countdown";
 import { NoteDialog } from "../components/NoteDialog";
-import { OrderItems, itemCountLabel } from "../components/OrderItems";
 import { Empty, ErrorBanner, Loading } from "../components/States";
-import { StatusBadge } from "../components/StatusBadge";
+import { TicketRow, type NoteAction } from "../components/staff/TicketRow";
+import { ACTIVE, type Category, type Ticket, type TicketPage, type TicketStatus } from "../types";
+import { usePageError } from "../useApiError";
 import { usePolling } from "../usePolling";
 
 type Filter = "ACTIVE" | TicketStatus;
 const FILTERS: Filter[] = ["ACTIVE", "WAITING", "CALLED", "MISSED", "SERVING", "COMPLETED", "NO_SHOW", "CANCELLED"];
+// D-9 (I-11): finished tickets are not polled with the queue; they load on demand, a page at a time.
+const HISTORY: Filter[] = ["COMPLETED", "NO_SHOW", "CANCELLED"];
+const PAGE = 50;
+type History = { tickets: Ticket[]; next: string | null };
 
-type Dialog = { ticket: Ticket; kind: "complete" | "no-show" | "cancel" };
+type Dialog = { ticket: Ticket; kind: NoteAction };
 const DIALOG = {
   complete: { title: "Complete service", label: "Completion summary", min: 5, max: 500, confirm: "Complete", field: "completionSummary" },
   "no-show": { title: "Mark no-show", label: "No-show note", min: 3, max: 200, confirm: "Mark no-show", field: "noShowNote" },
@@ -23,13 +25,15 @@ const DIALOG = {
 
 /** Staff and admin console (F-03): one tab per assigned counter, call next, serve, complete, no-show, cancel, restore (#28). */
 export function StaffPage() {
-  const { user, sessionEnded, refresh } = useAuth();
+  const { user, refresh } = useAuth();
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [tab, setTab] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>("ACTIVE");
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [history, setHistory] = useState<History | null>(null);
+  const extended = useRef(false); // true once Load more was used: polling then keeps the loaded pages
+  const latest = useRef(0); // I-08: only the newest load may write the list
   const [station, setStation] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
@@ -37,44 +41,69 @@ export function StaffPage() {
     () => (categories ?? []).filter((c) => user?.assignedCategoryIds?.includes(c.id)),
     [categories, user],
   );
-  const current = tab ?? counters[0]?.id ?? null;
+  const current = (tab !== null && counters.some((c) => c.id === tab) ? tab : counters[0]?.id) ?? null;
 
-  const fail = useCallback(
-    (e: unknown) => {
-      if (e instanceof ApiError && e.status === 401) sessionEnded();
-      else setError((e as Error).message);
-    },
-    [sessionEnded],
-  );
+  const { error, failLoad, failAction, loaded, setActionError } = usePageError();
 
   const load = useCallback(async () => {
+    const run = ++latest.current;
+    const stale = () => run !== latest.current;
     try {
-      // Re-read the counters and the user's assignments on every refresh, so a counter the admin
-      // just created, a rename, a pause or an assignment change shows up without a page reload.
+      // Counters and assignments are re-read on every poll, so admin changes show without a reload.
       const [c, me] = await Promise.all([api<{ categories: Category[] }>("/categories"), refresh()]);
+      if (stale()) return;
       setCategories(c.categories);
       if (!me) return;
-      const id = tab ?? c.categories.find((x) => me.assignedCategoryIds?.includes(x.id))?.id;
-      if (id === undefined) return setTickets([]);
-      setTickets((await api<{ tickets: Ticket[] }>(`/tickets?categoryId=${id}`)).tickets);
+      const assigned = me.assignedCategoryIds ?? [];
+      // I-07: a tab whose counter was un-assigned falls back to the first counter still assigned.
+      const id = tab !== null && assigned.includes(tab) ? tab : c.categories.find((x) => assigned.includes(x.id))?.id;
+      if (tab !== null && id !== tab) {
+        setTab(null);
+        setTickets(null);
+      }
+      if (id === undefined) {
+        loaded();
+        return setTickets([]);
+      }
+      const active = await api<TicketPage>(`/tickets?categoryId=${id}&status=ACTIVE`);
+      if (stale()) return;
+      setTickets(active.tickets);
+      if (HISTORY.includes(filter) && !extended.current) {
+        const page = await api<TicketPage>(`/tickets?categoryId=${id}&status=${filter}&limit=${PAGE}`);
+        if (stale()) return;
+        setHistory({ tickets: page.tickets, next: page.nextCursor });
+      }
+      loaded();
     } catch (e) {
-      fail(e);
+      if (!stale()) failLoad(e);
     }
-  }, [tab, refresh, fail]);
+  }, [tab, filter, refresh, failLoad, loaded]);
   usePolling(load);
-  // Switching counters fetches that counter's queue at once instead of waiting for the next poll.
+  // Switching counters or the filter fetches at once instead of waiting for the next poll.
   useEffect(() => {
-    if (tab !== null) void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+    extended.current = false;
+    setHistory(null);
+    if (tab !== null || HISTORY.includes(filter)) void load();
+  }, [tab, filter]);
+
+  const loadMore = async () => {
+    if (!history?.next) return;
+    try {
+      const page = await api<TicketPage>(`/tickets?categoryId=${current}&status=${filter}&limit=${PAGE}&cursor=${history.next}`);
+      extended.current = true;
+      setHistory({ tickets: [...history.tickets, ...page.tickets], next: page.nextCursor });
+    } catch (e) {
+      failLoad(e);
+    }
+  };
 
   const act = async (path: string, body: unknown = {}) => {
     setBusy(true);
-    setError(null);
+    setActionError(null);
     try {
       await api(path, { method: "POST", body });
     } catch (e) {
-      fail(e);
+      failAction(e);
     } finally {
       setBusy(false);
       void load();
@@ -82,7 +111,9 @@ export function StaffPage() {
   };
 
   const waiting = tickets?.filter((t) => t.status === "WAITING").length ?? 0;
-  const shown = (tickets ?? []).filter((t) => (filter === "ACTIVE" ? ACTIVE.includes(t.status) : t.status === filter));
+  const isHistory = HISTORY.includes(filter);
+  const list = isHistory ? (history?.tickets ?? null) : tickets;
+  const shown = (list ?? []).filter((t) => (filter === "ACTIVE" ? ACTIVE.includes(t.status) : t.status === filter));
 
   return (
     <AppShell title="Counter console">
@@ -148,68 +179,28 @@ export function StaffPage() {
             </label>
           </div>
 
-          {!tickets ? (
+          {!list ? (
             <Loading />
           ) : shown.length === 0 ? (
             <Empty message={filter === "ACTIVE" ? "No guests waiting" : "No tickets with this status"} />
           ) : (
             <ul className="space-y-2">
               {shown.map((t) => (
-                <li key={t.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-limewash bg-white/80 p-3" aria-label={`Ticket ${t.ticketCode}`}>
-                  <span className="font-mono text-lg font-bold text-walnut">{t.ticketCode}</span>
-                  <StatusBadge status={t.status} />
-                  <span className="text-sm">
-                    {t.customerName} · party of {t.partySize}
-                  </span>
-                  {t.specialRequests && <span className="w-full text-xs text-ink/70 sm:w-auto">“{t.specialRequests}”</span>}
-                  {t.status === "CALLED" && t.callDeadline && (
-                    <Countdown deadline={t.callDeadline} className="font-mono text-sm text-terracotta-dark" />
-                  )}
-                  {(t.itemCount ?? 0) > 0 && <span className="rounded-full bg-pine/15 px-2 py-0.5 text-xs font-semibold text-pine">{itemCountLabel(t.itemCount!)}</span>}
-                  {t.feedback && <RatingDisplay feedback={t.feedback} />}
-                  {(t.recallCount ?? 0) > 0 && (
-                    <span className="rounded-full bg-pine/15 px-2 py-0.5 text-xs font-semibold text-pine" title={t.lastRecalledAt ? `Last recalled ${timeOfDay(t.lastRecalledAt)}` : undefined}>
-                      Recalled {t.recallCount}x
-                    </span>
-                  )}
-                  {t.status === "MISSED" && t.restoreDeadline && (
-                    <span className="text-xs text-terracotta-dark">restore until {timeOfDay(t.restoreDeadline)}</span>
-                  )}
-                  <span className="ml-auto flex flex-wrap gap-2">
-                    {t.status === "CALLED" && (
-                      <>
-                        <button disabled={busy} onClick={() => act(`/tickets/${t.id}/recall`)} className="rounded-md border border-pine/40 px-3 py-1.5 text-sm text-pine disabled:opacity-50">
-                          Recall guest
-                        </button>
-                        <button disabled={busy} onClick={() => act(`/tickets/${t.id}/serve`)} className="rounded-md bg-pine px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
-                          Start serving
-                        </button>
-                        <button disabled={busy} onClick={() => setDialog({ ticket: t, kind: "no-show" })} className="rounded-md border border-walnut/30 px-3 py-1.5 text-sm">
-                          No-show
-                        </button>
-                      </>
-                    )}
-                    {t.status === "SERVING" && (
-                      <button disabled={busy} onClick={() => setDialog({ ticket: t, kind: "complete" })} className="rounded-md bg-pine px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
-                        Complete
-                      </button>
-                    )}
-                    {t.status === "MISSED" && (
-                      <button disabled={busy} onClick={() => act(`/tickets/${t.id}/restore`)} className="rounded-md bg-pine px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
-                        Restore
-                      </button>
-                    )}
-                    {(t.status === "WAITING" || t.status === "CALLED" || t.status === "MISSED") && (
-                      <button disabled={busy} onClick={() => setDialog({ ticket: t, kind: "cancel" })} className="rounded-md border border-walnut/30 px-3 py-1.5 text-sm">
-                        Cancel
-                      </button>
-                    )}
-                  </span>
-                  <OrderItems ticket={t} viewer="staff" onChanged={() => void load()} />
-                  <AuditHistory ticketId={t.id} ticketCode={t.ticketCode} />
-                </li>
+                <TicketRow
+                  key={t.id}
+                  ticket={t}
+                  busy={busy}
+                  onAct={(action) => act(`/tickets/${t.id}/${action}`)}
+                  onDialog={(kind) => setDialog({ ticket: t, kind })}
+                  onChanged={() => void load()}
+                />
               ))}
             </ul>
+          )}
+          {isHistory && history?.next && (
+            <button type="button" onClick={() => void loadMore()} className="rounded-md border border-limewash bg-white px-4 py-2 text-sm font-medium text-walnut hover:bg-limewash/40">
+              Load more
+            </button>
           )}
         </div>
       )}

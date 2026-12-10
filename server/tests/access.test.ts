@@ -1,6 +1,5 @@
-import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { categoryId, eventsOf, loginAs, makeTestApp, passwords, resetAndSeed, setTicketStatus, ticketRow } from "./helpers.js";
+import { categoryId, eventsOf, join, loginAs, makeTestApp, passwords, resetAndSeed, setTicketStatus, signInAs, ticketRow } from "./helpers.js";
 
 const { app, pool } = makeTestApp();
 let SB: number, EB: number, DL: number;
@@ -12,9 +11,7 @@ beforeEach(async () => {
 });
 afterAll(() => pool.end());
 
-const as = (email: string, kind: keyof typeof passwords) => loginAs(app, email, passwords[kind]).then((r) => r.agent);
-const join = async (agent: request.Agent, categoryId: number) =>
-  (await agent.post("/api/tickets").send({ categoryId, partySize: 2 })).body.ticket;
+const as = signInAs(app);
 
 describe("TEST-09 / AC-09, BR-06: customer ownership and staff-only operations", () => {
   it("rejects every attempt by boom on hongtae's ticket and on staff endpoints with 403, changing nothing", async () => {

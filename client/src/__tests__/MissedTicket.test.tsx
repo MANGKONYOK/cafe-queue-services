@@ -1,23 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth";
-import { categories, fakeApi, ticket } from "./fakeApi";
+import { barista, boom, categories, fakeApi, renderAt, ticket } from "./fakeApi";
 
 /** Issue #28 (minor-docs 3.6): the 60 s call countdown, the MISSED notice and staff Restore. */
-const boom = { id: 4, email: "boom@omkoi.coffee", fullName: "Boom", role: "CUSTOMER" };
-const barista = { id: 2, email: "barista@omkoi.coffee", fullName: "Khun Noble", role: "STAFF", assignedCategoryIds: [1, 2] };
-
-const renderAt = (path: string) =>
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
 
 const inSeconds = (s: number) => new Date(Date.now() + s * 1000).toISOString();
 const missedAt = "2026-11-29T08:00:00Z";
@@ -35,7 +21,7 @@ describe("AC-M6: customer page for a called or missed ticket (component, mocked 
     });
     renderAt("/queue");
     const card = await screen.findByRole("article", { name: "Ticket SB-001" });
-    expect(within(card).getByText(/Please go to Slow Bar 1 now/)).toBeInTheDocument();
+    expect(within(card).getByText(/Go to Slow Bar 1 ·/)).toBeInTheDocument();
     expect(within(card).getByText(/0:4\d left/)).toBeInTheDocument();
   });
 
@@ -50,7 +36,7 @@ describe("AC-M6: customer page for a called or missed ticket (component, mocked 
     renderAt("/queue");
     const card = await screen.findByRole("article", { name: "Ticket SB-001" });
     expect(within(card).getByText("MISSED")).toBeInTheDocument();
-    expect(within(card).getByText(`You missed your call. Show SB-001 to the barista before ${deadlineLabel} to get back in line.`)).toBeInTheDocument();
+    expect(within(card).getByText(`Missed · show SB-001 at the counter by ${deadlineLabel}`)).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "Cancel ticket" })).toBeNull();
   });
 });

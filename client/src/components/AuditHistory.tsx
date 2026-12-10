@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { api, type TicketEvent } from "../api";
+import { api } from "../api";
+import type { TicketEvent } from "../types";
 
 /** FR-09 (F-06): expandable, read-only audit trail of one ticket, loaded on demand from GET /tickets/:id/events. */
 export function AuditHistory({ ticketId, ticketCode }: { ticketId: number; ticketCode: string }) {

@@ -21,7 +21,7 @@ export function makeTestApp(databaseUrl = process.env.DATABASE_URL!) {
 
 /** Each suite starts from an empty, freshly seeded database. */
 export async function resetAndSeed(pool: Pool) {
-  await pool.query("TRUNCATE users, user_sessions, service_categories RESTART IDENTITY CASCADE");
+  await pool.query("TRUNCATE users, user_sessions, login_attempts, service_categories RESTART IDENTITY CASCADE");
   await seed(pool, passwords);
 }
 
@@ -62,3 +62,14 @@ export async function ticketRow(pool: Pool, id: number) {
 export async function eventsOf(pool: Pool, id: number) {
   return (await pool.query("SELECT * FROM ticket_events WHERE ticket_id = $1 ORDER BY id", [id])).rows;
 }
+
+/** Binds the app once: `const as = signInAs(app)`, then `await as("boom@omkoi.coffee", "customer")`. */
+export const signInAs = (app: Parameters<typeof request.agent>[0]) => (email: string, kind: keyof typeof passwords) =>
+  loginAs(app, email, passwords[kind]).then((r) => r.agent);
+
+/** Joins a counter with a party of 2 and returns the ticket. */
+export const join = async (agent: request.Agent, categoryId: number) =>
+  (await agent.post("/api/tickets").send({ categoryId, partySize: 2 })).body.ticket;
+
+export const callNext = (agent: request.Agent, categoryId: number, counterName?: string) =>
+  agent.post(`/api/categories/${categoryId}/call-next`).send(counterName ? { counterName } : {});

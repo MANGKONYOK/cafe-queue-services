@@ -52,7 +52,7 @@ Checks run in Sprint 1 order: `401` session → `403` role/ownership/counter sco
     }
     ```
   - *(Note: existing `GET /api/tickets/:id` continues returning `{ ticket, events }` for backward compatibility.)*
-  - **Errors:** `400 VALIDATION_ERROR` (non-INT4 `:id`), `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND` (`STAFF`/`ADMIN` only)
+  - **Errors:** `400 VALIDATION_ERROR` (non-INT4 `:id`), `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND` (`STAFF`/`ADMIN` only)
 
 - `POST /api/tickets/:id/recall`
   - **Roles:** Assigned-counter `STAFF`, `ADMIN` (`CUSTOMER` and unassigned `STAFF` → `403 FORBIDDEN`)
@@ -80,7 +80,7 @@ Checks run in Sprint 1 order: `401` session → `403` role/ownership/counter sco
       }
     }
     ```
-  - **Errors:** `400 VALIDATION_ERROR` (`note > 200` chars), `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATE_TRANSITION` (ticket status is not `CALLED`)
+  - **Errors:** `400 VALIDATION_ERROR` (`note > 200` chars), `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATE_TRANSITION` (ticket status is not `CALLED`)
 
 - **Ticket Response Addition (`toTicket`):**
   - Additive fields `recallCount` (`INTEGER >= 0`, default `0`) and `lastRecalledAt` (`string | null`) included on every returned ticket.
@@ -114,7 +114,7 @@ Checks run in Sprint 1 order: `401` session → `403` role/ownership/counter sco
 | `CUSTOMER` calls `POST /api/tickets/:id/recall` (even on own ticket) | `403 FORBIDDEN` |
 | Unassigned `STAFF` calls `GET /events` or `POST /recall` | `403 FORBIDDEN` (`BR-09`) |
 | Foreign `CUSTOMER` calls `GET /api/tickets/:id/events` | `403 FORBIDDEN` (`BR-06`) |
-| Unauthenticated call to `/events` or `/recall` | `401 UNAUTHENTICATED` |
+| Unauthenticated call to `/events` or `/recall` | `401 UNAUTHORIZED` |
 
 ---
 
@@ -135,7 +135,7 @@ Unauthenticated requests receive `401`.
   - When `recallCount > 0`, show a badge (e.g., `Recalled 2x`) and formatted `lastRecalledAt` timestamp.
   - Add an expandable **Audit History** drawer on each ticket card fetching `GET /api/tickets/:id/events` and displaying `fromStatus -> toStatus`, actor name/role, note, and timestamp.
 - **Customer Queue Portal (`/queue`):**
-  - When `recallCount > 0` on an active `CALLED` ticket, highlight a subtle notice (`Recalled Nx — please proceed to counter`).
+  - When `recallCount > 0` on an active `CALLED` ticket, highlight a subtle notice (`Recalled Nx · go to the counter`, wording from issue #49).
   - Add an expandable **Audit History** toggle on active and earlier tickets calling `GET /api/tickets/:id/events`.
 - **States:** Loading indicator while fetching events, button disabled while recall is pending, `409`/`400` banner messages, responsive at `375px`, `768px`, and `1280px` (`NFR-05`).
 

@@ -4,7 +4,7 @@
 
 The Omkoi Station cafe system uses a three-tier decoupled architecture:
 1. **Frontend Presentation Tier (`client/`):** A responsive Single Page Application built with React 18, Vite and Tailwind CSS. Implements the **Natural Luxury** design system (60% warm roasted walnut/terracotta, 30% highland mist lime-wash, 10% pine olive green), managing client-side form validation, role-based screen routing (`/login`, `/queue`, `/staff`, `/admin`, and `/analytics` in Sprint 3) and asynchronous API communication with session cookie credentials (`credentials: 'include'`).
-2. **Application & API Services Tier (`server/`):** A stateless Node.js 20 application built with Express. Enforces authentication via HTTP-only session cookies, Role-Based Access Control (RBAC) and domain business logic (`BR-01` to `BR-14`) in a dedicated service layer before invoking database operations.
+2. **Application & API Services Tier (`server/`):** A stateless Node.js 22 application built with Express. Enforces authentication via HTTP-only session cookies, Role-Based Access Control (RBAC) and domain business logic (`BR-01` to `BR-17`) in a dedicated service layer before invoking database operations.
 3. **Data Persistence Tier (Pure PostgreSQL 16):** A relational database storing users, persistent session data, service counter configurations, menu items, queue tickets, ticket itemizations, immutable lifecycle transition events, tasting feedback and staff assignments.
 
 ```mermaid
@@ -16,9 +16,9 @@ flowchart TD
         UI_Analytics["Operational Analytics\n(/analytics, Sprint 3)"]
     end
 
-    subgraph Server["Backend API Server (Node.js 20 + Express on PORT=3000)"]
+    subgraph Server["Backend API Server (Node.js 22 + Express on PORT=3000)"]
         MW_Session["Session Middleware\n(express-session + connect-pg-simple)"]
-        MW_Auth["Auth & RBAC Middleware\n(requireAuth, requireRole, assertOwnership, assertStaffScope)"]
+        MW_Auth["Auth & RBAC Middleware\n(requireAuth, requireRole, loadTicketFor, canOperate)"]
         
         Router_Auth["/api/auth\n(login, logout, me)"]
         Router_Cat["/api/categories & /api/menu\n(list, create, update, staff, call-next, menu)"]
@@ -216,11 +216,14 @@ Schema changes are numbered SQL files in `server/db/migrations/`, applied in ord
 | `007_ticket_items` | `menu_items`, `ticket_items` (`BR-13`) | `F-05` (Sprint 2) |
 | `005_ticket_recall` | `queue_tickets.recall_count`, `queue_tickets.last_recalled_at` (`BR-14`) | `F-06` (Sprint 2) |
 | `006_ticket_feedback` | `ticket_feedback` with `UNIQUE (ticket_id)` (`BR-08`) | `F-07` (Sprint 3) |
+| `009_ticket_lists` | index `(customer_id, id DESC)` on `queue_tickets` for `/api/tickets/my` | `F-02` (issue #46, `I-11`) |
+| `010_unique_counter_name` | unique index on `lower(name)` of `service_categories` (`BR-11`) | `F-04` (issue #46, `I-19`) |
+| `008_login_attempts` | `login_attempts` (failed sign-ins per email, `locked_until`) (`BR-17`) | `F-01` (issue #45, `I-06`) |
 
 *(Feature `F-08` Operational Analytics requires no new migration; it aggregates existing `service_categories`, `queue_tickets`, and `ticket_feedback` tables.)*
 
 ### 2.4 Idempotent Seed Specification (`npm run db:seed`)
-The seed script uses `ON CONFLICT DO UPDATE / NOTHING` on natural keys (`email`, `code`, `(staff_id, category_id)`) and never inserts explicit ids, so the `SERIAL` sequences stay correct for rows created later (for example by `F-04`). It refuses to run when a `SEED_*_PASSWORD` variable is missing:
+The seed script uses natural keys (`email`, `code`, `(staff_id, category_id)`) and never inserts explicit ids, so the `SERIAL` sequences stay correct for rows created later (for example by `F-04`). It runs on every release (the migrate job), so since issue #46 (finding `I-02`) it only adds what is missing: users are upserted (role and password from Secret Manager), counters and menu items use `ON CONFLICT DO NOTHING` so an admin's name, description, minutes, `is_open` and `is_available` survive, and a seed staff assignment is inserted only for a counter that the same seed run created, so an assignment the admin removed never comes back. It refuses to run when a `SEED_*_PASSWORD` variable is missing:
 
 ```sql
 -- Seeded Users (passwords read only from SEED_*_PASSWORD environment variables)
@@ -238,12 +241,10 @@ VALUES
 ('ESPRESSO_BAR', 'Highland Espresso & Artisan Beverage Bar', 'EB', 'Speed-bar espresso, Omkoi Dirty Coffee and artisan ceremonial matcha.', 5, true),
 ('DESSERT_LOUNGE', 'Chiang Rai Mist Tea & Highland Dessert Table', 'DL', 'Seated table service for northern pastries and artisanal loose-leaf teas.', 15, true),
 ('ROASTERY_CONSULT', 'Omkoi Roastery & Bean Wholesale Consultation', 'RC', '1-on-1 green and roasted bean cupping and wholesale consultation.', 20, false)
-ON CONFLICT (code) DO UPDATE SET
-  name = EXCLUDED.name,
-  description = EXCLUDED.description,
-  est_mins_per_ticket = EXCLUDED.est_mins_per_ticket;
+ON CONFLICT (code) DO NOTHING
+RETURNING code;  -- only these new counters get the seed staff assignments
 ```
-*(Notice: `ROASTERY_CONSULT` is seeded with `is_open = false` for the `BR-02` demonstration. A re-seed does not overwrite `is_open`, so automated tests set the fixture state they need themselves instead of relying on the seed.)*
+*(Notice: `ROASTERY_CONSULT` is seeded with `is_open = false` for the `BR-02` demonstration. A re-seed changes no existing counter, so automated tests set the fixture state they need themselves instead of relying on the seed.)*
 
 ---
 
@@ -263,8 +264,9 @@ ON CONFLICT (code) DO UPDATE SET
 - **Loading:** Every data region shows a skeleton or spinner until its first response; action buttons are disabled while their request is pending (no double submit).
 - **Empty:** "No active tickets - join a counter below" on `/queue`; "No guests waiting" per counter on `/staff`.
 - **Validation:** Forms validate on submit with the same limits as the API (`partySize` 1-8, notes 3-200 or 5-500 characters) and show the message under the field. API `400 details` are shown the same way.
-- **Errors:** `401` redirects to `/login`; `403`, `404` and `409` show the server's safe `message` in a banner and refresh the list; network or `5xx` errors show "Something went wrong - try again" without technical detail.
-- **Refresh:** `/queue`, `/staff` and `/admin` refresh every 10 seconds while the page is visible and after every action; `/staff` also re-reads the counters and `/api/auth/me`, so counters created or reassigned by the admin appear without a reload.
+- **Errors:** `401` redirects to `/login`; `403`, `404` and `409` show the server's safe `message` in a banner and refresh the list; network or `5xx` errors show "Something went wrong - try again" without technical detail. A banner from a failed refresh clears after the next successful refresh; a banner from a failed action stays until the next action (issue #47, `I-09`). A failed **Sign out** says so and keeps the user signed in (`I-18`).
+- **Refresh:** `/queue`, `/staff` and `/admin` refresh every 10 seconds while the page is visible and after every action; `/staff` also re-reads the counters and `/api/auth/me`, so counters created or reassigned by the admin appear without a reload; if the open counter is no longer assigned, the console switches to the first one still assigned, and an answer for a counter that is no longer selected is ignored (`I-07`, `I-08`). A tab that becomes visible refreshes at once (`I-20`).
+- **Ticket details (`FR-04`, `I-20`):** the guest card shows the joined, called, completed, cancelled or no-show time, the cancel reason and the completion summary; the console row shows the station and the staff member who called or serves (`assignedStaffName`, staff and admin only). The note dialog takes focus, keeps **Tab** inside and closes on **Escape**, returning focus to its button.
 - **Responsive:** No horizontal scroll at 375, 768 and 1280 px (`NFR-05`).
 
 ### 3.2 Standard API Envelope & Error Handling
@@ -275,11 +277,26 @@ All application errors return standard HTTP error status codes with an `error` e
 {
   "error": {
     "code": "DUPLICATE_ACTIVE_TICKET",
-    "message": "You already hold an active ticket (SB-001) in Omkoi Specialty Slow Bar.",
+    "message": "You already hold an active ticket in this category.",
     "details": {}
   }
 }
 ```
+
+| Status | `code` | When |
+| :--- | :--- | :--- |
+| `400` | `VALIDATION_ERROR` | A body, query or path id fails its schema (`details.fields`), including a text field with a control character (`U+0000`-`U+001F` except tab, LF, CR, and `U+007F`), or the body is not valid JSON. |
+| `400` | `BAD_REQUEST` | Any other malformed request, e.g. a URL whose `%` escapes do not decode. |
+| `401` | `UNAUTHORIZED` / `INVALID_CREDENTIALS` | No live session / wrong email or password. |
+| `403` | `FORBIDDEN` | Role, ownership or counter scope (`BR-06`, `BR-09`). |
+| `404` | `NOT_FOUND` | Unknown resource. |
+| `409` | rule codes | `DUPLICATE_ACTIVE_TICKET`, `CATEGORY_CLOSED`, `QUEUE_EMPTY`, `INVALID_STATE_TRANSITION`, `RESTORE_WINDOW_CLOSED`, `DUPLICATE_FEEDBACK`, `DUPLICATE_CATEGORY`. |
+| `413` | `PAYLOAD_TOO_LARGE` | JSON body over 10 KB. |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | Unsupported body charset or `Content-Encoding`. |
+| `429` | `TOO_MANY_ATTEMPTS` | Sign-in locked for that email (`BR-17`); `Retry-After` gives the seconds left. |
+| `500` | `INTERNAL_ERROR` | Anything else; the message never contains SQL or a stack trace. |
+
+Every response also carries `Content-Security-Policy` (`default-src 'self'`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` and, in production, `Strict-Transport-Security`. Responses are gzip-compressed when the client accepts it; `/assets/*` is `Cache-Control: public, max-age=31536000, immutable` and `index.html` is `no-cache`.
 
 ### 3.3 Complete API Endpoint Contract
 
@@ -287,28 +304,28 @@ All application errors return standard HTTP error status codes with an `error` e
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Public | None | `200 OK` `{"status":"ok","version":"<APP_VERSION or dev>"}` | - |
 | `GET` | `/api/ready` | Public | None | `200 OK` `{"status":"ready","db":"connected"}` | `503 Service Unavailable` if database ping fails |
-| `POST` | `/api/auth/login` | Public | `{"email","password"}` | `200 OK` `{"user":{id,email,fullName,role}}` (+ `assignedCategoryIds` for `STAFF`/`ADMIN`) + Session Cookie | `400` Missing fields, `401` Invalid credentials |
-| `POST` | `/api/auth/logout` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"status":"logged_out"}`; session row deleted, cookie cleared | `401` Unauthenticated |
+| `POST` | `/api/auth/login` | Public | `{"email","password"}` | `200 OK` `{"user":{id,email,fullName,role}}` (+ `assignedCategoryIds` for `STAFF`/`ADMIN`) + Session Cookie | `400` Missing fields or control characters, `401` Invalid credentials, `429` `TOO_MANY_ATTEMPTS` (`BR-17`) |
+| `POST` | `/api/auth/logout` | Public | None | `200 OK` `{"status":"logged_out"}`; session row deleted (if any), cookie cleared, also for an expired or unknown session | - |
 | `GET` | `/api/auth/me` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"user":{id,email,fullName,role}}` (+ `assignedCategoryIds` for `STAFF`/`ADMIN`) | `401` Unauthenticated |
 | `GET` | `/api/categories` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"categories":[...]}` (each with `waitingCount`) | `401` Unauthenticated |
-| `POST` | `/api/categories` | `ADMIN` | `{"code","name","prefix","description","estMinsPerTicket","isOpen"}` | `201 Created` `{"category":{...}}` | `400` invalid (`BR-11`), `401`, `403`, `409` `DUPLICATE_CATEGORY` |
-| `PATCH` | `/api/categories/:id` | `ADMIN` | any of `{"name","description","estMinsPerTicket","isOpen"}` | `200 OK` `{"category":{...}}` | `400` (incl. `code`/`prefix`), `401`, `403`, `404` |
+| `POST` | `/api/categories` | `ADMIN` | `{"code","name","prefix","description","estMinsPerTicket","isOpen"}` | `201 Created` `{"category":{...}}` | `400` invalid (`BR-11`), `401`, `403`, `409` `DUPLICATE_CATEGORY` (code, prefix or name, any case) |
+| `PATCH` | `/api/categories/:id` | `ADMIN` | any of `{"name","description","estMinsPerTicket","isOpen"}` | `200 OK` `{"category":{...}}` | `400` (incl. `code`/`prefix`), `401`, `403`, `404`, `409` `DUPLICATE_CATEGORY` (name, any case) |
 | `PUT` | `/api/categories/:id/staff` | `ADMIN` | `{"staffIds":[2,3]}` | `200 OK` `{"categoryId","staffIds"}` | `400` non-`STAFF` id, `401`, `403`, `404` |
 | `GET` | `/api/staff` | `ADMIN` | None | `200 OK` `{"staff":[{id,fullName,email,categoryIds}]}` | `401`, `403` |
 | `POST` | `/api/tickets` | `CUSTOMER` | `{"categoryId":1,"partySize":2,"specialRequests":"V60 Drip"}` | `201 Created` `{"ticket":{...}}` | `400` Invalid party size / length (`BR-03`), `401` Unauth, `403` `STAFF`/`ADMIN` (`BR-09`), `404` Unknown category, `409` Active ticket exists (`BR-01`), `409` Category paused (`BR-02`) |
-| `GET` | `/api/tickets/my` | `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"tickets":[...]}` (caller's own tickets with `aheadCount`) | `401` Unauthenticated |
-| `GET` | `/api/tickets` | `STAFF` (assigned counters), `ADMIN` | Query: `?categoryId=&status=` | `200 OK` `{"tickets":[...]}` (ordered `seq_no ASC`; without `categoryId`, `STAFF` see only assigned counters) | `400` Invalid filter, `401` Unauth, `403` `CUSTOMER` role or unassigned `categoryId` (`BR-09`) |
-| `GET` | `/api/tickets/:id` | Owner `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"ticket":{...},"events":[...]}` | `401` Unauth, `403` Non-owner customer (`BR-06`), `404` Not found |
+| `GET` | `/api/tickets/my` | `CUSTOMER`, `STAFF`, `ADMIN` | Query: `?limit=&cursor=` | `200 OK` `{"tickets":[...],"nextCursor":"41" or null}` (caller's own tickets, newest first, with `aheadCount`; `limit` 1-100, default 100) | `400` Invalid `limit`/`cursor`, `401` Unauthenticated |
+| `GET` | `/api/tickets` | `STAFF` (assigned counters), `ADMIN` | Query: `?categoryId=&status=&limit=&cursor=` | `200 OK` `{"tickets":[...],"nextCursor":"1-50" or null}` (ordered `seq_no ASC`; without `categoryId`, `STAFF` see only assigned counters; `limit` 1-100, default 100) | `400` Invalid filter, `401` Unauth, `403` `CUSTOMER` role or unassigned `categoryId` (`BR-09`), `404` unknown `categoryId` for `ADMIN` |
+| `GET` | `/api/tickets/:id` | Owner `CUSTOMER`, `STAFF`, `ADMIN` | None | `200 OK` `{"ticket":{...},"events":[...]}` (a `CUSTOMER` gets no staff-only fields, `BR-06`) | `401` Unauth, `403` Non-owner customer (`BR-06`), `404` Not found |
 | `POST` | `/api/tickets/:id/cancel` | Owner `CUSTOMER` (only if `WAITING`), `STAFF` (assigned counter), `ADMIN` | `{"cancelReason":"Schedule changed"}` | `200 OK` `{"ticket":{...}}` | `400` Missing reason (`BR-05`), `403` Non-owner (`BR-06`) or unassigned counter (`BR-09`), `409` Already `CALLED`/`SERVING` for a customer, or terminal (`BR-04`, `BR-06`) |
 | `POST` | `/api/categories/:id/call-next` | `STAFF` (assigned counter), `ADMIN` | `{"counterName":"Slow Bar Station 1"}` (optional) | `200 OK` `{"ticket":{...}}` (the oldest `WAITING` ticket, now `CALLED`) | `401` Unauth, `403` if `CUSTOMER` or unassigned counter (`BR-09`), `404` Unknown category, `409` `QUEUE_EMPTY` (`BR-10`) |
-| `POST` | `/api/tickets/:id/serve` | `STAFF` (assigned counter), `ADMIN` | None | `200 OK` `{"ticket":{...}}` | `401` Unauth, `403` if `CUSTOMER` or unassigned counter, `404` Not found, `409` Not in `CALLED` state (`BR-04`) |
+| `POST` | `/api/tickets/:id/serve` | `STAFF` (assigned counter), `ADMIN` | None | `200 OK` `{"ticket":{...}}` (`assignedStaffId` = the caller) | `401` Unauth, `403` if `CUSTOMER` or unassigned counter, `404` Not found, `409` Not in `CALLED` state (`BR-04`) |
 | `POST` | `/api/tickets/:id/complete` | `STAFF` (assigned counter), `ADMIN` | `{"completionSummary":"Served 2x V60 Mae Tuen Washed"}` | `200 OK` `{"ticket":{...}}` | `400` Missing summary (`BR-05`), `403` if `CUSTOMER` or unassigned counter, `404` Not found, `409` Not in `SERVING` state (`BR-04`) |
 | `POST` | `/api/tickets/:id/no-show` | `STAFF` (assigned counter), `ADMIN` | `{"noShowNote":"Called 3x over 5 mins, no response"}` | `200 OK` `{"ticket":{...}}` | `400` Missing note (`BR-05`), `403` if `CUSTOMER` or unassigned counter, `404` Not found, `409` Not in `CALLED` state (`BR-04`) |
 | `GET` | `/api/menu` | `CUSTOMER`, `STAFF`, `ADMIN` | Query: `?categoryId=` | `200 OK` `{"items":[...]}` (`F-05`) | `400` Invalid `categoryId`, `401` Unauth |
 | `GET` | `/api/tickets/:id/items` | Owner `CUSTOMER`, `STAFF` (assigned), `ADMIN` | None | `200 OK` `{"items":[...],"totalItems":2,"totalPriceThb":440}` (`F-05`) | `400`, `401`, `403` Non-owner / unassigned counter, `404` (`STAFF`/`ADMIN`) |
 | `POST` | `/api/tickets/:id/items` | Owner `CUSTOMER` (`WAITING`/`CALLED`), `STAFF`/`ADMIN` (`WAITING`/`CALLED`/`SERVING`) | `{"menuItemId":1,"quantity":2,"brewNote":"Less ice"}` | `201 Created` `{"item":{...}}` (`F-05`, `BR-13`) | `400` Bad qty/note or `CATEGORY_MISMATCH`/`ITEM_UNAVAILABLE`, `401`, `403`, `404`, `409` Status locked |
 | `DELETE` | `/api/tickets/:id/items/:itemId` | Same as `POST /items` | None | `200 OK` `{"deletedItemId":10}` (`F-05`, `BR-13`) | `400`, `401`, `403`, `404`, `409` Status locked |
-| `GET` | `/api/tickets/:id/events` | Owner `CUSTOMER`, `STAFF` (assigned), `ADMIN` | None | `200 OK` `{"events":[...]}` with `actorName` & `actorRole` (`F-06`) | `400`, `401`, `403` Non-owner / unassigned counter, `404` (`STAFF`/`ADMIN`) |
+| `GET` | `/api/tickets/:id/events` | Owner `CUSTOMER`, `STAFF` (assigned), `ADMIN` | None | `200 OK` `{"events":[...]}` with `actorName` & `actorRole` (`F-06`); for a `CUSTOMER` without staff `actorId` and internal notes (`BR-06`) | `400`, `401`, `403` Non-owner / unassigned counter, `404` (`STAFF`/`ADMIN`) |
 | `POST` | `/api/tickets/:id/recall` | `STAFF` (assigned counter), `ADMIN` | `{"note":"Called 2nd time"}` (optional) | `200 OK` `{"ticket":{...},"event":{...}}` (`F-06`, `BR-14`) | `400` `note > 200`, `401`, `403` `CUSTOMER` or unassigned counter, `404`, `409` Not `CALLED` |
 | `POST` | `/api/tickets/:id/feedback` | Owner `CUSTOMER` (`COMPLETED` only, once) | `{"rating":5,"comment":"Clean floral finish"}` | `201 Created` `{"feedback":{...}}` (`F-07`, `BR-08`) | `400` Bad rating/comment, `401`, `403` Non-owner / `STAFF` / `ADMIN`, `409` Not `COMPLETED` or `DUPLICATE_FEEDBACK` |
 | `GET` | `/api/tickets/:id/feedback` | Owner `CUSTOMER`, `STAFF` (assigned), `ADMIN` | None | `200 OK` `{"feedback":{...} or null}` (`F-07`) | `400`, `401`, `403`, `404` (`STAFF`/`ADMIN`) |
@@ -316,37 +333,38 @@ All application errors return standard HTTP error status codes with an `error` e
 
 Checks run in a fixed order so every endpoint refuses predictably: `401` session -> `403` role -> `403` ownership/counter scope -> `404` -> `400` body -> `409` rule. For a `CUSTOMER`, a ticket that is not theirs returns `403` whether or not it exists.
 
-Ids in paths, bodies and query strings must fit a PostgreSQL `INTEGER` (1 to 2147483647); anything else is `400 VALIDATION_ERROR` (or `404`/`403` for a path id), never a database error. An empty query value (`?categoryId=&status=`) counts as not given.
+Ids in paths and query strings are written in canonical form (`^[1-9][0-9]*$`: no sign, leading zero, exponent, hex or space) and, like body ids, must fit a PostgreSQL `INTEGER` (1 to 2147483647); anything else is `400 VALIDATION_ERROR`, never a database error. A well-formed id that does not exist is `404`, or `403` for a customer's ticket. An empty query value (`?categoryId=&status=`) counts as not given.
 
 ---
 
 ## 4. Role-Based Access Control (RBAC) & Ownership Security Matrix
 
-All authorization checks are enforced server-side inside Express middleware (`requireAuth`, `requireRole`, `assertTicketOwnerOrStaff` and `assertStaffScope`, which looks up `staff_counters` for the ticket's or route's category). Client-side UI controls dynamically hide or show actions based on `user.role`, but any unauthorized HTTP request is rejected with `401 Unauthorized` or `403 Forbidden`.
+All authorization checks are enforced server-side: the middleware `requireAuth` and `requireRole`, then in the route `loadTicketFor` (a customer's own ticket, or a ticket on a counter the staff member operates; `server/src/services/access.ts`) and `canOperate` (`BR-09`: an admin operates every counter, a staff member only the counters in `staff_counters`). Client-side UI controls dynamically hide or show actions based on `user.role`, but any unauthorized HTTP request is rejected with `401 Unauthorized` or `403 Forbidden`.
 
 | System Operation | Unauthenticated | Customer (`CUSTOMER`) | Staff (`STAFF`) | Administrator (`ADMIN`) | Backend Enforcement Mechanism |
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | `POST /api/auth/login` | Allowed | Allowed | Allowed | Allowed | Public controller |
-| `GET /api/auth/me`, `POST /api/auth/logout` | `401` | Allowed | Allowed | Allowed | `requireAuth` middleware |
+| `GET /api/auth/me` | `401` | Allowed | Allowed | Allowed | `requireAuth` middleware |
+| `POST /api/auth/logout` | Allowed (clears the cookie) | Allowed | Allowed | Allowed | Public controller |
 | `GET /api/categories` | `401` | Allowed | Allowed | Allowed | `requireAuth` middleware |
 | `POST /api/tickets` (Join Queue) | `401` | Allowed | `403 Forbidden` | `403 Forbidden` | `requireRole(['CUSTOMER'])` + `BR-01` transaction |
 | `GET /api/tickets/my` | `401` | Own tickets only | Own tickets only | Own tickets only | `req.user.id` query scoping |
-| `GET /api/tickets/:id` | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `assertTicketOwnerOrStaff` + `assertStaffScope` |
-| `POST /api/tickets/:id/cancel` | `401` | Own ticket only, `WAITING` only | Assigned counters (`WAITING`/`CALLED`) | Allowed (`WAITING`/`CALLED`) | `assertTicketOwnerOrStaff` + `assertStaffScope` + `BR-06` status check |
-| `GET /api/tickets` (Queue Console) | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
-| `POST /api/categories/:id/call-next` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
-| `POST /api/tickets/:id/serve` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
-| `POST /api/tickets/:id/complete` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
-| `POST /api/tickets/:id/no-show` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
+| `GET /api/tickets/:id` | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
+| `POST /api/tickets/:id/cancel` | `401` | Own ticket only, `WAITING` only | Assigned counters (`WAITING`/`CALLED`) | Allowed (`WAITING`/`CALLED`) | `loadTicketFor` + `BR-06` status check |
+| `GET /api/tickets` (Queue Console) | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `canOperate` |
+| `POST /api/categories/:id/call-next` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `canOperate` |
+| `POST /api/tickets/:id/serve` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `loadTicketFor` (`canOperate`) |
+| `POST /api/tickets/:id/complete` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `loadTicketFor` (`canOperate`) |
+| `POST /api/tickets/:id/no-show` | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `loadTicketFor` (`canOperate`) |
 | `POST/PATCH/PUT /api/categories/*` incl. staff assignment, `GET /api/staff` (`F-04`) | `401` | `403 Forbidden` | `403 Forbidden` | Allowed | `requireRole(['ADMIN'])` |
 | `GET /api/menu` (`F-05`) | `401` | Allowed | Allowed | Allowed | `requireAuth` middleware |
-| `GET /api/tickets/:id/items` (`F-05`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `assertTicketOwnerOrStaff` + `assertStaffScope` |
-| `POST/DELETE /api/tickets/:id/items*` (`F-05`) | `401` | Own ticket (`WAITING`/`CALLED` only) | Assigned counters (`WAITING`/`CALLED`/`SERVING`) | Allowed (`WAITING`/`CALLED`/`SERVING`) | `assertTicketOwnerOrStaff` + `assertStaffScope` + `BR-13` |
-| `GET /api/tickets/:id/events` (`F-06`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `assertTicketOwnerOrStaff` + `assertStaffScope` |
-| `POST /api/tickets/:id/recall` (`F-06`) | `401` | `403 Forbidden` | Assigned counters (`CALLED` only) | Allowed (`CALLED` only) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` + `BR-14` |
-| `POST /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket (`COMPLETED` only, once) | `403 Forbidden` | `403 Forbidden` | `requireRole(['CUSTOMER'])` + `assertTicketOwner` + `BR-08` |
-| `GET /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `assertTicketOwnerOrStaff` + `assertStaffScope` |
-| `GET /api/analytics/summary` (`F-08`) | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assertStaffScope` |
+| `GET /api/tickets/:id/items` (`F-05`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
+| `POST/DELETE /api/tickets/:id/items*` (`F-05`) | `401` | Own ticket (`WAITING`/`CALLED` only) | Assigned counters (`WAITING`/`CALLED`/`SERVING`) | Allowed (`WAITING`/`CALLED`/`SERVING`) | `loadTicketFor` + `BR-13` |
+| `GET /api/tickets/:id/events` (`F-06`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
+| `POST /api/tickets/:id/recall` (`F-06`) | `401` | `403 Forbidden` | Assigned counters (`CALLED` only) | Allowed (`CALLED` only) | `requireRole(['STAFF', 'ADMIN'])` + `loadTicketFor` (`canOperate`) + `BR-14` |
+| `POST /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket (`COMPLETED` only, once) | `403 Forbidden` | `403 Forbidden` | `requireRole(['CUSTOMER'])` + `loadTicketFor` + `BR-08` |
+| `GET /api/tickets/:id/feedback` (`F-07`) | `401` | Own ticket only (`403` if foreign) | Assigned counters only | Allowed (All) | `loadTicketFor` |
+| `GET /api/analytics/summary` (`F-08`) | `401` | `403 Forbidden` | Assigned counters only | Allowed (All) | `requireRole(['STAFF', 'ADMIN'])` + `assignedCategoryIds` |
 
 ---
 
@@ -355,11 +373,12 @@ All authorization checks are enforced server-side inside Express middleware (`re
 | Step | Behaviour |
 | :--- | :--- |
 | Credentials | Passwords are stored only as salted `bcrypt` hashes (cost 10). Login compares with `bcrypt.compare`; a wrong password and an unknown email return the same `401 INVALID_CREDENTIALS` message. No response, log or error contains a password or `password_hash`. |
-| Session creation | On success the server calls `req.session.regenerate()` (prevents session fixation), stores `userId` and `role`, and `connect-pg-simple` writes the row to `user_sessions`. |
+| Sign-in limit | `BR-17`: 5 failures for one email in 15 minutes lock it for 15 minutes (`429 TOO_MANY_ATTEMPTS`, `Retry-After`); counts are rows in `login_attempts`, cleared by a successful sign-in. Each attempt is counted in one statement before the password is checked, so parallel attempts cannot pass the limit together (issue #55, `N-01`). |
+| Session creation | On success the server calls `req.session.regenerate()` (prevents session fixation), stores `userId` and `loginAt` (the role is not stored: it is read from the database on every request), and `connect-pg-simple` writes the row to `user_sessions`. |
 | Cookie | `connect.sid`, signed with `SESSION_SECRET`, `httpOnly`, `SameSite=Lax`, `Secure` when `NODE_ENV=production`, `maxAge` 8 hours. The SPA is served from the same origin, so no CORS is needed. |
 | Expiry | A session is valid for 8 hours from login (absolute, `rolling: false`). An expired session is treated as no session (`401`); expired rows are pruned by `connect-pg-simple`. |
 | Current user | `requireAuth` loads the user by the session's `userId` on every protected request; `GET /api/auth/me` returns `{ id, email, fullName, role }`. The role always comes from the database, never from the client. |
-| Logout | `POST /api/auth/logout` destroys the `user_sessions` row and clears the cookie; the old cookie then returns `401` on `GET /api/auth/me`. |
+| Logout | `POST /api/auth/logout` destroys the `user_sessions` row and clears the cookie; the old cookie then returns `401` on `GET /api/auth/me`. It needs no live session, so an expired or unknown cookie is cleared too (`200`). |
 
 ---
 
@@ -373,16 +392,20 @@ Zero credentials or sensitive secrets are committed to version control. The repo
 | `PORT` | No | `3000` when empty | Port on which the Express HTTP server listens (bound to `0.0.0.0`). |
 | `NODE_ENV` | No | `development` when empty | Runtime environment (`development`, `test`, `production`). |
 | `DATABASE_URL` | Yes | none | PostgreSQL 16 connection string (`postgresql://<user>:<password>@<host>:<port>/<database>`). |
+| `PG_POOL_MAX` | No | `10` when empty | Connections per server process (1 to 50); Cloud Run sets `5` so 3 instances stay under the Cloud SQL limit. |
 | `TEST_DATABASE_URL` | For tests | none | Separate database for the automated tests. |
 | `SESSION_SECRET` | Yes | none (each developer sets a local random value) | Secret string used by `express-session` to sign cookie hashes. |
+| `APP_VERSION` | No | `dev` when empty | Release shown by `GET /api/health` and the release banner; `deploy/release.sh` sets it to the image's commit SHA. Not in `.env.example`. |
 | `SEED_ADMIN_PASSWORD` | For seeding | none | Password for seeded `admin@omkoi.coffee`. |
 | `SEED_STAFF_PASSWORD` | For seeding | none | Password for seeded `barista@omkoi.coffee` and `dessert@omkoi.coffee`. |
 | `SEED_CUSTOMER_PASSWORD`| For seeding | none | Password for seeded customer accounts. |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Local Docker only | none | Credentials of the local PostgreSQL container (`docker-compose.yml` reads them from `server/.env`). |
+| `DB_PORT` | Local Docker only | `5432` when empty | Host port the local PostgreSQL container publishes (`docker-compose.yml`). |
 
 Test-account passwords are shared through the private course handoff, never in Git or the PDF.
 
 ### 6.2 Delivery Architecture Design
 - **Local Development:** Developers run PostgreSQL 16 via Docker, run migrations/seeds using `npm run db:migrate` and `npm run db:seed` and launch the Express backend and Vite client concurrently.
 - **Packaging:** Multi-stage `Dockerfile` compiles the React frontend to static assets served by the Express server on `PORT=3000` as non-root `USER node`.
+- **Shutdown and database drops:** the pool logs and replaces a client the database drops, so the process keeps running and `/api/ready` returns `503` until PostgreSQL is back. On `SIGTERM` (Cloud Run scale-down) the server stops accepting connections, lets open requests finish, then closes the pool; it exits after 9 s at most.
 - **Cloud Run Deployment:** Designed for serverless deployment on Google Cloud Run connected to Google Cloud SQL PostgreSQL 16 via Cloud SQL Auth Proxy Unix socket, with runtime secrets injected from Google Secret Manager.

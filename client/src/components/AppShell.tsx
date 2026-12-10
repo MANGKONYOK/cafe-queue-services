@@ -1,11 +1,17 @@
-import type { ReactNode } from "react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth";
+
+const links = (admin: boolean) => [
+  ["/staff", "Console"],
+  ...(admin ? [["/admin", "Counters"]] : []),
+  ["/analytics", "Analytics"],
+];
 
 export function AppShell({ title, children }: { title: string; children: ReactNode }) {
   const { user, logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
 
   return (
     <div className="min-h-dvh">
@@ -16,9 +22,9 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
             <p className="text-xs text-mist/70">สถานีอมก๋อย · {title}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            {user?.role === "ADMIN" && (
-              <nav aria-label="Admin" className="flex gap-1">
-                {[["/staff", "Console"], ["/admin", "Counters"]].map(([to, label]) => (
+            {(user?.role === "STAFF" || user?.role === "ADMIN") && (
+              <nav aria-label={user.role === "ADMIN" ? "Admin" : "Staff"} className="flex gap-1">
+                {links(user.role === "ADMIN").map(([to, label]) => (
                   <NavLink
                     key={to}
                     to={to}
@@ -37,8 +43,11 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
               disabled={signingOut}
               onClick={async () => {
                 setSigningOut(true);
+                setSignOutFailed(false);
                 try {
                   await logout();
+                } catch {
+                  setSignOutFailed(true); // I-18: still signed in, so say so instead of failing silently
                 } finally {
                   setSigningOut(false);
                 }
@@ -47,6 +56,11 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
             >
               Sign out
             </button>
+            {signOutFailed && (
+              <p role="alert" className="w-full text-right text-xs text-mist">
+                Sign-out failed - you are still signed in. Try again.
+              </p>
+            )}
           </div>
         </div>
       </header>

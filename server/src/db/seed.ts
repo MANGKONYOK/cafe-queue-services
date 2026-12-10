@@ -1,7 +1,8 @@
 import bcrypt from "bcryptjs";
 import type { Pool } from "./pool.js";
+import { withTx } from "./tx.js";
 
-export const BCRYPT_COST = 10; // NFR-01
+const BCRYPT_COST = 10; // NFR-01
 
 export interface SeedPasswords {
   admin: string;
@@ -57,10 +58,7 @@ const MENU_ITEMS: [string, string, string, string, number][] = [
   ["ROASTERY_CONSULT", "RC_CUPPING_FLIGHT", "Single-Origin Cupping Flight", "Guided cupping of green and roasted lots.", 350],
 ];
 
-/**
- * Idempotent seed (SDS 2.4): upserts on natural keys and never inserts explicit ids,
- * so SERIAL sequences stay correct. A re-seed does not overwrite `is_open`.
- */
+/** Idempotent seed (SDS 2.4), run on every release: it only adds what is missing, so admin edits survive (I-02). */
 export async function seed(pool: Pool, passwords: SeedPasswords): Promise<void> {
   const [admin, staff, customer] = await Promise.all([
     bcrypt.hash(passwords.admin, BCRYPT_COST),
@@ -74,9 +72,7 @@ export async function seed(pool: Pool, passwords: SeedPasswords): Promise<void> 
     ["boom@omkoi.coffee", "Boom", "CUSTOMER", customer],
     ["hongtae@omkoi.coffee", "Hongtae", "CUSTOMER", customer],
   ];
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+  await withTx(pool, async (client) => {
     for (const [email, fullName, role, hash] of users) {
       await client.query(
         `INSERT INTO users (email, full_name, role, password_hash) VALUES ($1, $2, $3, $4)
@@ -85,16 +81,17 @@ export async function seed(pool: Pool, passwords: SeedPasswords): Promise<void> 
         [email, fullName, role, hash],
       );
     }
+    const created = new Set<string>();
     for (const [code, name, prefix, description, est, isOpen] of CATEGORIES) {
-      await client.query(
+      const { rowCount } = await client.query(
         `INSERT INTO service_categories (code, name, prefix, description, est_mins_per_ticket, is_open)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
-           est_mins_per_ticket = EXCLUDED.est_mins_per_ticket, updated_at = CURRENT_TIMESTAMP`,
+         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code) DO NOTHING`,
         [code, name, prefix, description, est, isOpen],
       );
+      if (rowCount) created.add(code);
     }
-    for (const [email, code] of ASSIGNMENTS) {
+    // An assignment the admin removed must not come back, so only counters created by this run get theirs.
+    for (const [email, code] of ASSIGNMENTS.filter(([, c]) => created.has(c))) {
       await client.query(
         `INSERT INTO staff_counters (staff_id, category_id)
          SELECT u.id, c.id FROM users u, service_categories c WHERE u.email = $1 AND c.code = $2
@@ -102,21 +99,14 @@ export async function seed(pool: Pool, passwords: SeedPasswords): Promise<void> 
         [email, code],
       );
     }
-    // F-05: counter menus, upserted on the natural key; an admin's is_available switch is kept.
+    // F-05: counter menus, added once by natural key; an existing item is never changed.
     for (const [categoryCode, code, name, description, priceThb] of MENU_ITEMS) {
       await client.query(
         `INSERT INTO menu_items (category_id, code, name, description, price_thb)
          SELECT c.id, $2, $3, $4, $5 FROM service_categories c WHERE c.code = $1
-         ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
-           price_thb = EXCLUDED.price_thb`,
+         ON CONFLICT (code) DO NOTHING`,
         [categoryCode, code, name, description, priceThb],
       );
     }
-    await client.query("COMMIT");
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
