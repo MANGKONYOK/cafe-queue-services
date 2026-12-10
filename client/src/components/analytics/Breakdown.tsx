@@ -45,9 +45,9 @@ export function CounterTable({ rows }: { rows: CategoryAnalytics[] }) {
           <tbody>
             {rows.map((c) => (
               <tr key={c.categoryId} className="border-b border-limewash/60 last:border-none">
-                <td className="py-2 pr-3">
+                <td className="py-2 pr-3 whitespace-nowrap [overflow-wrap:normal]">
                   <span className="font-mono font-semibold text-walnut">{c.prefix}</span>{" "}
-                  <span className="text-ink/80">{c.name.split(" (")[0]}</span>
+                  <span className="inline-block max-w-[10rem] truncate align-bottom text-ink/80" title={c.name.split(" (")[0]}>{c.name.split(" (")[0]}</span>
                 </td>
                 <td className="px-2 py-2 text-right font-mono whitespace-nowrap">{c.totalTickets}</td>
                 <td className="px-2 py-2 text-right font-mono whitespace-nowrap">{c.completedCount}</td>

@@ -1,6 +1,6 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { clearFailedSignIns } from "../src/services/login-limit.js";
+import { clearFailedSignIns, failedSignIn } from "../src/services/login-limit.js";
 import { callNext, categoryId, join, makeTestApp, passwords, resetAndSeed, signInAs } from "./helpers.js";
 
 // Issue #55: tester gate run 1 (6 Dec, 570ab02) findings N-01 and N-04.
@@ -61,5 +61,23 @@ describe("TEST-69 / R2-01, BR-17: a successful sign-in does not clear a lock tha
     await pool.query("INSERT INTO login_attempts (email, failed_count, window_start) VALUES ('hongtae@omkoi.coffee', 3, now())");
     await clearFailedSignIns(pool, "hongtae@omkoi.coffee");
     expect((await pool.query("SELECT count(*)::int AS n FROM login_attempts")).rows[0].n).toBe(0);
+  });
+});
+
+describe("TEST-71 / R3-01, BR-17: the lock is stored even when a success removed the row mid-burst", () => {
+  it("writes the lock for the 5th failure after a concurrent success deleted the counts", async () => {
+    await pool.query("INSERT INTO login_attempts (email, failed_count, window_start) VALUES ('hongtae@omkoi.coffee', 5, now())");
+    await clearFailedSignIns(pool, "hongtae@omkoi.coffee");
+    await failedSignIn(pool, "hongtae@omkoi.coffee", 5);
+    const { rows } = await pool.query("SELECT locked_until > now() AS locked FROM login_attempts WHERE email = 'hongtae@omkoi.coffee'");
+    expect(rows[0]?.locked).toBe(true);
+    expect((await login("hongtae@omkoi.coffee", "wrong-password")).status).toBe(429);
+  });
+
+  it("does not extend a lock that is already active", async () => {
+    await pool.query("INSERT INTO login_attempts (email, failed_count, window_start, locked_until) VALUES ('hongtae@omkoi.coffee', 0, now(), now() + interval '5 minutes')");
+    await failedSignIn(pool, "hongtae@omkoi.coffee", 5);
+    const { rows } = await pool.query("SELECT locked_until < now() + interval '6 minutes' AS same FROM login_attempts WHERE email = 'hongtae@omkoi.coffee'");
+    expect(rows[0].same).toBe(true);
   });
 });

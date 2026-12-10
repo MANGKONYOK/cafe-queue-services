@@ -13,7 +13,8 @@
 | #53 | #48 | Playwright journeys in CI at 375, 768, 1280 px (`TEST-64` for Release 3 and 4 screens), Dependabot for npm, `npm audit` 0 (`I-21`); documents match the code (`I-22`). |
 | #54 | #49 | Keyword UI: 11 shorter texts on `/login`, `/queue` and `/admin`. |
 | #56 | #55 | Tester gate run 1 fixes: parallel sign-ins cannot pass the `BR-17` limit (`N-01`); restore after a staff no-show is `INVALID_STATE_TRANSITION` (`N-04`); SDS guard name (`N-06`); long words wrap (`N-08`). |
-| PR for `fix/57-gate-run2` | #57 | Tester gate run 2 fixes: a successful sign-in never clears an active lock (`R2-01`, `BR-17`); analytics table headers truncate and numbers stay whole (`R2-02`, regression of `N-08`). |
+| #58 | #57 | Tester gate run 2 fixes: a successful sign-in never clears an active lock (`R2-01`, `BR-17`); analytics table headers truncate and numbers stay whole (`R2-02`, regression of `N-08`). |
+| PR for `fix/59-gate-run3` | #59 | Tester gate run 3 fixes: the sign-in lock is always stored, even after a concurrent success (`R3-01`, `BR-17`); long counter names truncate in the analytics table (`R3-02`). |
 
 The finding register with severity, fix commit and re-test is `docs/traceability.md` section 5.1.
 
