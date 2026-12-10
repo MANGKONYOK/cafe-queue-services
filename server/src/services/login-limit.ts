@@ -30,9 +30,11 @@ export async function failedSignIn(db: Db, email: string, count: number) {
 }
 
 async function lock(db: Db, email: string): Promise<number> {
+  // R3-01: an upsert, so the lock is stored even if a concurrent success just deleted the row; an active lock is not extended.
   await db.query(
-    `UPDATE login_attempts SET locked_until = now() + ${LOCK}, failed_count = 0, window_start = now()
-     WHERE email = $1 AND (locked_until IS NULL OR locked_until <= now())`,
+    `INSERT INTO login_attempts (email, failed_count, window_start, locked_until) VALUES ($1, 0, now(), now() + ${LOCK})
+     ON CONFLICT (email) DO UPDATE SET locked_until = EXCLUDED.locked_until, failed_count = 0, window_start = now()
+     WHERE login_attempts.locked_until IS NULL OR login_attempts.locked_until <= now()`,
     [email],
   );
   return SIGN_IN_WINDOW_MINUTES * 60;
